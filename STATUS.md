@@ -78,6 +78,8 @@ Updates holt SolarPilot selbst (Einstellungen → Update), kein Watchtower mehr.
 - Klimageräte-Kurven auf Plausibilität prüfen lassen.
 
 ## Sammelliste (gebündelt umsetzen, nicht einzeln pushen)
+- Jahresvergleich (Wunsch 12.12.): Übertrifft das laufende Jahr schon alle ganzen Jahre, nur das laufende Jahr grün, nicht zusätzlich das beste ganze Jahr (aktuell bei Erzeugung 2025 und 2026 beide grün; Logik `early` in `yearTable`).
+- Navigation am Handy (Wunsch 12.12.): statt Nach-oben-Pfeil Menüleiste, die beim Scrollen oben stehen bleibt (kompakt, einzeilig, ggf. seitlich wischbar). Antwort des Nutzers auf den Vorschlag steht noch aus.
 - Zähler-Verbraucher (kWh statt W)
 - Strompreisbremse optional
 - Live per Server-Push statt Abfrage alle 10 s (optional)
