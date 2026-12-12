@@ -1,15 +1,22 @@
-# Status SolarPilot (Übergabe, Stand 12.12.2026 mittags)
+# Status SolarPilot (Übergabe, Stand 12.12.2026 nachmittags, Version 0.3)
 
 Eigene Web-App als SOLECTRUS-Ersatz ohne Abo. Läuft beim Nutzer (Andreas) auf der Synology DS218+ (192.168.178.27:8090), Daten aus der InfluxDB der SOLECTRUS-Installation. Alles funktioniert nach einem schweren Zwischenfall am 12.12. (siehe Lehren).
 
 ## Aufbau
-- Node.js 22+ ohne Abhängigkeiten (`node:sqlite`, `fetch`), Dateien: `src/server.js` (HTTP, API, Login), `src/calc.js` (Zeiträume, Preise, Kosten, rein), `src/influx.js` (Flux, gestreamtes CSV), `src/db.js` (SQLite: Preise, Verbraucher, Einstellungen), `src/auth.js`, `src/config.js`.
+- Node.js 22+ ohne Abhängigkeiten (`node:sqlite`, `fetch`), Dateien: `src/server.js` (HTTP, API, Login), `src/calc.js` (Zeiträume, Preise, Kosten, rein), `src/influx.js` (Flux, gestreamtes CSV), `src/store.js` (Stundenwerte-Speicher und Hintergrund-Abgleich), `src/db.js` (SQLite: Preise, Verbraucher, Einstellungen), `src/auth.js`, `src/config.js`.
 - Frontend ohne Build in `public/` (`app.js`, `style.css`, `index.html`, `sw.js`, Manifest). Eigene SVG-Liniendiagramme in echter Pixelbreite.
-- Tests: `npm test` (14 Node-Tests). CI auf GitHub: Tests, dann Image `ghcr.io/apropo1710/solarpilot:latest` (öffentlich) bei jedem Push auf `main`.
+- Tests: `npm test` (17 Node-Tests). CI auf GitHub: Tests, dann Image `ghcr.io/apropo1710/solarpilot:latest` (öffentlich) bei jedem Push auf `main`.
 - `iobroker/shelly-to-influx.js`: ioBroker-Skript, schreibt alle Shelly-Steckdosen in die InfluxDB (läuft beim Nutzer, 9 von 11 online, 2 nur im Sommer).
 
-## Funktionen (Version 0.2)
-Übersicht (Live-Kacheln, Energiefluss, Tag/Woche/Monat/Jahr/Gesamt, Umschalter Leistung/Energie und Kosten, Autarkie, Eigenverbrauch), Verbraucher (Kosten je Verbraucher, Rest vom Haus), Finanzen (Nutzen, Amortisation mit Anschaffungskosten), Vergleich (Jahre als Linien, Rekorde), Einstellungen (Preise brutto mit Netto-Umschalter, Einspeisevergütung als Einzelwert, Anschaffungskosten, Verbraucher inkl. "Aus Datenquelle übernehmen", "Datenquelle prüfen", Abmelden oben). Ansicht öffentlich im Netz, nur Einstellungen mit Admin-Login (`ADMIN_PASSWORD`, `PUBLIC_VIEW=0` sperrt auch die Ansicht).
+## Schnelles Laden (seit 0.3)
+- Stundenmittel aller gebrauchten Messreihen liegen in SQLite (Tabellen `series`, `hours`, Werte in W). Die Ansichten lesen nur dort, nie mehr Jahre aus der InfluxDB.
+- Abgleich im Hintergrund (`store.js`): erst die letzten 6 h, dann Historie rückwärts in Wochen-Stücken mit 300 ms Pause bis 2022-01-01. Danach alle 5 min die letzten 6 h, stündlich 48 h (verspätete Werte, z. B. Klima-Skript). Nach NAS-Pause wird die Lücke in Wochen-Stücken aufgeholt. Neuer Verbraucher: eigene Historie wird nachgeladen; entfernter Verbraucher: seine Werte werden gelöscht.
+- Kosten werden weiter bei Bedarf aus den Stundenwerten gerechnet (Preise änderbar). Rechnung in Monats-Stücken mit Pausen, Server bleibt erreichbar. Gesamt/Jahr/langer Zeitraum: sofort letzter Stand, im Hintergrund neu (nacheinander, nie parallel). Gesamt nach Monaten wird aus Tageswerten zusammengefasst (ein Durchlauf). Gesamt und Rekorde werden vorab gerechnet (höchstens 1x pro Minute).
+- Browser merkt sich die letzten 40 Antworten (`localStorage`) und zeigt sie sofort, frische Daten ersetzen sie. Während des Aufbaus Hinweis mit Prozent, Ansicht lädt alle 15 s nach.
+- Messung lokal (Fake-InfluxDB, 5 Jahre, 20 Messreihen, `--max-old-space-size=128`): Aufbau ca. 95 s, RSS-Spitze 127 MB (vorher 190 MB), DB-Datei 22 MB, Gesamt kalt ca. 0,35 s, danach 15–20 ms, Tag ca. 10 ms, Event-Loop-Verzögerung max. 10 ms. Auf der NAS ungemessen (CPU langsamer, Aufbau abhängig von der InfluxDB).
+
+## Funktionen (Version 0.3)
+Übersicht (Live-Kacheln, Energiefluss, Tag/Woche/Monat/Jahr/Gesamt/eigener Zeitraum (von–bis, Auflösung automatisch: bis 3 Tage Stunden, bis 120 Tage Tage, sonst Monate), Umschalter Leistung/Energie und Kosten, Autarkie, Eigenverbrauch), Verbraucher (Kosten je Verbraucher, Rest vom Haus), Finanzen (Nutzen, Amortisation mit Anschaffungskosten), Vergleich (Jahre als Linien, Rekorde), Diagramme: Legende antippen blendet Linien aus (gespeichert im Browser, gilt für alle Diagramme), Zoom mit ＋/−/Alles, Verschieben durch Ziehen oder Laufleiste. Einstellungen (Preise brutto mit Netto-Umschalter, Einspeisevergütung als Einzelwert, Anschaffungskosten, Verbraucher inkl. Knopf "Shelly-Steckdosen automatisch hinzufügen" mit Hilfetext, "Datenquelle prüfen", Abmelden oben). Ansicht öffentlich im Netz, nur Einstellungen mit Admin-Login (`ADMIN_PASSWORD`, `PUBLIC_VIEW=0` sperrt auch die Ansicht).
 
 ## Datenquelle (InfluxDB 2.7, Org/Bucket `solectrus`, Token nur als Umgebungsvariable)
 Je Größe ein eigenes Measurement, Leistung in Watt: `inverter.power`, `house.power`, `grid.import_power`, `grid.export_power`, `battery.charging_power`, `battery.discharging_power`, `battery.soc`, Klima `custom_01.power` (Büro), `custom_02.power` (Schlafzimmer). Zusätzlich vorhanden, ungenutzt: `inverter_1..3.power`, `grid.export_limit`, `system.status`, `case.temperature`.
@@ -39,9 +46,9 @@ Watchtower prüft alle 2 Minuten und aktualisiert automatisch (Nutzer verlangt a
 ## Offene Fragen
 - Strompreisbremse (Entlastungsbetrag März/April 2023 auf der eprimo-Rechnung) nicht abgebildet, Nutzer entscheidet.
 - Anschaffungskosten der Anlage noch nicht eingetragen (für Amortisation).
-- Shelly-Übernahme per Knopf noch nicht vom Nutzer ausprobiert.
+- Shelly-Übernahme per Knopf noch nicht vom Nutzer ausprobiert (Knopf heißt jetzt "Shelly-Steckdosen automatisch hinzufügen").
 - Yello: ist die Stromsteuer im Verbrauchspreis enthalten? (Annahme ja)
-- Wie lange "Gesamt" auf der echten NAS lädt, ungemessen.
+- Auf der echten NAS ungemessen: Dauer des einmaligen Aufbaus, Speicherbedarf, Ladezeit. Nach dem Update im Container-Log/Speicheranzeige prüfen.
 - Klimageräte-Kurven auf Plausibilität prüfen lassen.
 
 ## Sammelliste (gebündelt umsetzen, nicht einzeln pushen)

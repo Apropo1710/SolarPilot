@@ -9,7 +9,8 @@ import { loadConfig } from '../src/config.js';
 const cfg = loadConfig({ DATA_DIR: mkdtempSync(join(tmpdir(), 'sp-')), ADMIN_PASSWORD: 'geheim', INFLUX_TOKEN: 'x', PUBLIC_VIEW: '0' });
 const t = Date.UTC(2026, 11, 12, 10);
 const fakeHours = async (_c, pairs, _s, _e, onRow) => { for (const p of pairs) onRow(t, `${p.m}/${p.f}`, p.m === 'house' ? 2000 : p.f === 'import_power' ? 1000 : 500); };
-const { server } = createApp(cfg, { fetchHours: fakeHours, fetchLast: async () => [], fetchSchema: async () => ({}), fetchPlugs: async () => [{ measurement: 'shelly_x', name: 'Test' }] });
+const { server, store } = createApp(cfg, { fetchHours: fakeHours, fetchLast: async () => [], fetchSchema: async () => ({}), fetchPlugs: async () => [{ measurement: 'shelly_x', name: 'Test' }] });
+await store.syncAll();
 await new Promise(r => server.listen(0, r));
 const base = `http://127.0.0.1:${server.address().port}`;
 const J = { 'Content-Type': 'application/json' };
@@ -44,7 +45,8 @@ test('Statische Seite und Pfadschutz', async () => {
 
 test('Öffentliche Ansicht (Standard): Lesen ohne Login, Schreiben und Schema nur mit Login', async () => {
   const c = loadConfig({ DATA_DIR: mkdtempSync(join(tmpdir(), 'sp-')), ADMIN_PASSWORD: 'x', INFLUX_TOKEN: 'x' });
-  const { server: s2 } = createApp(c, { fetchHours: fakeHours, fetchLast: async () => [], fetchSchema: async () => ({}) });
+  const { server: s2, store: st2 } = createApp(c, { fetchHours: fakeHours, fetchLast: async () => [], fetchSchema: async () => ({}) });
+  await st2.syncAll();
   await new Promise(r => s2.listen(0, r));
   const b = `http://127.0.0.1:${s2.address().port}`;
   assert.equal((await fetch(b + '/api/range?range=day')).status, 200);

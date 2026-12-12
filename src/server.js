@@ -7,7 +7,8 @@ import { loadConfig } from './config.js';
 import { openDb, getPrices, setPrices, getConsumers, setConsumers, getSetting, setSetting } from './db.js';
 import { checkPassword, makeSession, verifySession, newSecret, makeLimiter } from './auth.js';
 import * as influx from './influx.js';
-import { rangeFor, localDate, buildBuckets } from './calc.js';
+import { rangeFor, localDate, makeBuilder, rollupMonths, dayStart, HISTORY_FROM } from './calc.js';
+import { createStore } from './store.js';
 
 const PUB = join(fileURLToPath(new URL('.', import.meta.url)), '..', 'public');
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.svg': 'image/svg+xml' };
@@ -37,39 +38,61 @@ export function createApp(cfg, { fetchHours = influx.hourly, fetchLast = influx.
     req.on('end', () => { try { ok(s ? JSON.parse(s) : {}); } catch { no(new Error('ungültiges JSON')); } });
   });
 
-  async function rangeData(range, date, granOverride) {
+  // Historie liegt als Stundenwerte in SQLite (store.js) und wird im Hintergrund aktuell gehalten.
+  const store = createStore(db, { ic, fetchHours, historyStart: dayStart(HISTORY_FROM, cfg.tz) });
+  const allPairs = () => [...stdPairs(), ...getConsumers(db).map(c => ({ k: 'c' + c.id, m: c.measurement, f: c.field }))];
+  const refreshSeries = () => store.setWanted(allPairs().map(p => ({ m: p.m, f: p.f })));
+  refreshSeries();
+
+  // Schwere Rechnungen (Gesamt, Jahr) laufen nacheinander, nie gleichzeitig: hält den Speicher klein.
+  let queue = Promise.resolve();
+  const serial = fn => { const r = queue.then(fn); queue = r.catch(() => {}); return r; };
+
+  async function compute(range, date, until, gran, prices, consumers) {
+    const r = rangeFor(range, date, cfg.tz, until), now = Date.now(), st = store.status(now);
+    const nameOf = Object.fromEntries(allPairs().map(p => [`${p.m}/${p.f}`, p.k]));
+    const b = makeBuilder({ prices, consumers, tz: cfg.tz, gran });
+    await store.readHours(nameOf, r.start, Math.min(r.stop, now + 36e5), h => b.add(h));
+    return { range, from: r.from, to: r.to, gran, consumers, ...b.result(), building: r.start < st.from ? { progress: st.progress } : null };
+  }
+
+  async function rangeData(range, date, granOverride, until) {
     const feed = settings().feed_ct;
     const prices = getPrices(db).map(p => ({ ...p, feed_ct: feed })), consumers = getConsumers(db);
-    const r = rangeFor(range, date, cfg.tz);
-    if (granOverride) r.gran = granOverride;
-    const now = Date.now();
-    const key = JSON.stringify([range, date, r.gran, prices, consumers]);
-    const hit = cache.get(key);
-    const past = r.stop < now - 36e5, slow = range === 'all' || range === 'year';
-    if (hit && now - hit.at < (past ? 3600e3 : slow ? 600e3 : 30e3)) return hit.val;
-    if (inflight.has(key)) return inflight.get(key);
-    const job = (async () => {
-    const pairs = [...stdPairs(), ...consumers.map(c => ({ k: 'c' + c.id, m: c.measurement, f: c.field }))];
-    const keyToName = Object.fromEntries(pairs.map(p => [`${p.m}/${p.f}`, p.k]));
-    const byHour = new Map();
-    await fetchHours(ic, pairs.map(p => ({ m: p.m, f: p.f })), new Date(r.start).toISOString(), new Date(Math.min(r.stop, now + 36e5)).toISOString(), (t, k, v) => {
-      const name = keyToName[k]; if (!name) return;
-      let h = byHour.get(t); if (!h) { h = {}; byHour.set(t, h); }
-      h[name] = name === 'soc' ? v : v / 1000; // W -> kW, entspricht kWh pro Stunde
-    });
-    const hours = [...byHour.entries()].sort((a, b) => a[0] - b[0]).map(([t, v]) => ({ t, v }));
-    const val = { range, from: r.from, to: r.to, gran: r.gran, consumers, ...buildBuckets(hours, { prices, consumers, tz: cfg.tz, gran: r.gran }) };
-    cache.set(key, { at: now, val });
-    if (cache.size > 200) cache.delete(cache.keys().next().value);
-    return val;
-    })();
-    inflight.set(key, job);
-    try { return await job; } finally { inflight.delete(key); }
+    const r = rangeFor(range, date, cfg.tz, until), gran = granOverride || r.gran, now = Date.now();
+    // Gesamt nach Monaten = Tageswerte zusammengefasst, so gibt es für "Gesamt" nur einen Rechendurchlauf.
+    if (range === 'all' && gran === 'month') { const d = await rangeData('all', date, 'day'); return { ...d, gran: 'month', buckets: rollupMonths(d.buckets) }; }
+    const key = JSON.stringify([range, range === 'all' ? '' : date, range === 'custom' ? r.to : '', gran, prices, consumers]);
+    const hit = cache.get(key), heavy = range === 'all' || range === 'year' || (range === 'custom' && gran === 'month');
+    if (hit && (hit.ver === store.version || (hit.complete && r.stop < now - 50 * 36e5))) return hit.val;
+    const job = () => {
+      if (!inflight.has(key)) {
+        const run = async () => { const ver = store.version, val = await compute(range, date, until, gran, prices, consumers); cache.set(key, { val, ver, complete: !val.building }); if (cache.size > 200) cache.delete(cache.keys().next().value); return val; };
+        const p = (heavy ? serial(run) : Promise.resolve().then(run)).finally(() => inflight.delete(key));
+        inflight.set(key, p);
+      }
+      return inflight.get(key);
+    };
+    // Gesamt/Jahr: sofort den letzten Stand liefern und im Hintergrund neu rechnen.
+    if (hit && heavy) { job().catch(e => console.warn('Rechnung:', e.message)); return hit.val; }
+    return job();
   }
+
+  // Gesamt und Rekorde vorab rechnen, damit schon der erste Aufruf sofort antwortet (höchstens einmal pro Minute).
+  let lastWarm = 0, warmTimer = null;
+  const warm = () => {
+    if (warmTimer) return;
+    warmTimer = setTimeout(async () => {
+      warmTimer = null; lastWarm = Date.now();
+      try { await records(); } catch (e) { console.warn('Vorberechnung:', e.message); }
+    }, Math.max(0, 60e3 - (Date.now() - lastWarm)));
+    warmTimer.unref?.();
+  };
+  store.onChange(warm);
 
   async function records() {
     const today = localDate(Date.now(), cfg.tz);
-    const d = await rangeData('all', today, 'day'), m = await rangeData('all', today, 'month');
+    const d = await rangeData('all', today, 'day'), m = { buckets: rollupMonths(d.buckets) };
     const best = (buckets, f, min) => { let b = null; for (const x of buckets) if (x[f] != null && x.hours >= min && (!b || x[f] > b.v)) b = { key: x.key, v: x[f] }; return b; };
     const full = d.buckets.filter(x => x.key !== today);
     return {
@@ -109,8 +132,10 @@ export function createApp(cfg, { fetchHours = influx.hourly, fetchLast = influx.
     if (p === '/api/range' && m === 'GET') {
       const range = url.searchParams.get('range') || 'day';
       const date = url.searchParams.get('date') || localDate(Date.now(), cfg.tz);
-      if (!DATE.test(date)) return send(res, 400, { error: 'Datum ungültig' });
-      return send(res, 200, await rangeData(range, date));
+      const to = url.searchParams.get('to');
+      if (!DATE.test(date) || (to && !DATE.test(to))) return send(res, 400, { error: 'Datum ungültig' });
+      if (!['day', 'week', 'month', 'year', 'all', 'custom'].includes(range)) return send(res, 400, { error: 'Zeitraum ungültig' });
+      return send(res, 200, await rangeData(range, date, null, to));
     }
     if (p === '/api/discover' && m === 'GET') return admin ? send(res, 200, await fetchPlugs(ic)) : send(res, 401, { error: 'Login nötig' });
     if (p === '/api/records' && m === 'GET') return send(res, 200, await records());
@@ -119,7 +144,7 @@ export function createApp(cfg, { fetchHours = influx.hourly, fetchLast = influx.
       const b = await body(req);
       const ok = v => typeof v === 'number' && isFinite(v) && v >= 0;
       if (!ok(b.feed_ct) || !(b.invest_eur === null || ok(b.invest_eur))) return send(res, 400, { error: 'Werte ungültig' });
-      setSetting(db, 'feed_ct', String(b.feed_ct)); setSetting(db, 'invest_eur', b.invest_eur === null ? '' : String(b.invest_eur)); cache.clear();
+      setSetting(db, 'feed_ct', String(b.feed_ct)); setSetting(db, 'invest_eur', b.invest_eur === null ? '' : String(b.invest_eur)); cache.clear(); warm();
       return send(res, 200, settings());
     }
     if (p === '/api/prices' && m === 'GET') return send(res, 200, getPrices(db));
@@ -128,12 +153,12 @@ export function createApp(cfg, { fetchHours = influx.hourly, fetchLast = influx.
       if (p === '/api/prices') {
         const list = await body(req);
         if (!Array.isArray(list) || !list.every(validPrice) || new Set(list.map(x => x.valid_from)).size !== list.length) return send(res, 400, { error: 'Preise ungültig (Datum doppelt oder Zahl fehlt)' });
-        setPrices(db, list); cache.clear(); return send(res, 200, getPrices(db));
+        setPrices(db, list); cache.clear(); warm(); return send(res, 200, getPrices(db));
       }
       if (p === '/api/consumers') {
         const list = await body(req);
         if (!Array.isArray(list) || !list.every(validCons)) return send(res, 400, { error: 'Verbraucher ungültig' });
-        setConsumers(db, list.map(c => ({ ...c, color: c.color || '#f59e0b' }))); cache.clear(); return send(res, 200, getConsumers(db));
+        setConsumers(db, list.map(c => ({ ...c, color: c.color || '#f59e0b' }))); refreshSeries(); cache.clear(); warm(); return send(res, 200, getConsumers(db));
       }
       if (p === '/api/schema') return send(res, 200, { expected: Object.values(ic.series).map(x => `${x.m}.${x.f}`), found: await fetchSchema(ic) });
     }
@@ -161,19 +186,21 @@ export function createApp(cfg, { fetchHours = influx.hourly, fetchLast = influx.
       await serveStatic(req, res, url.pathname);
     } catch (e) { send(res, 500, { error: e.message }); }
   });
-  return { server, db };
+  return { server, db, store, refreshSeries };
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const cfg = loadConfig();
   if (!cfg.adminPassword) console.warn('ADMIN_PASSWORD fehlt: Login nicht möglich.');
   if (!cfg.influx.token) console.warn('INFLUX_TOKEN fehlt: keine Daten.');
-  const { server, db } = createApp(cfg);
+  const { server, db, store, refreshSeries } = createApp(cfg);
   db.exec("UPDATE consumers SET measurement='custom_01', field='power' WHERE measurement='SENEC' AND field='custom_power_01'");
   db.exec("UPDATE consumers SET measurement='custom_02', field='power' WHERE measurement='SENEC' AND field='custom_power_02'");
   if (!getConsumers(db).length) setConsumers(db, [
     { name: 'Klima Büro', measurement: 'custom_01', field: 'power', color: '#f59e0b' },
     { name: 'Klima Schlafzimmer', measurement: 'custom_02', field: 'power', color: '#22d3ee' },
   ]);
+  refreshSeries();
+  store.start();
   server.listen(cfg.port, () => console.log(`SolarPilot läuft auf Port ${cfg.port}`));
 }

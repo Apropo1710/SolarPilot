@@ -5,7 +5,7 @@ Läuft als ein Container auf der Synology NAS, im Browser und als installierbare
 
 - Datenquelle: InfluxDB 2.x (die SOLECTRUS-Daten), nur lesend
 - Backend: Node.js ohne Abhängigkeiten, Frontend ohne Build-Schritt, Liniendiagramme
-- Preise, Verbraucher und Login-Sitzung: eine SQLite-Datei in `/data` (Backup = diese Datei kopieren)
+- Preise, Verbraucher, Login-Sitzung und die zwischengespeicherten Stundenwerte: eine SQLite-Datei in `/data` (Backup = diese Datei kopieren; die Stundenwerte lädt SolarPilot notfalls selbst neu aus der InfluxDB)
 - Stand und offene Punkte: `STATUS.md`
 
 ## Umgebungsvariablen (nie ins Repo)
@@ -22,11 +22,7 @@ Läuft als ein Container auf der Synology NAS, im Browser und als installierbare
 ## Start auf der Synology (Container Manager → Projekt)
 Vorher in File Station den Ordner `docker/solarpilot/data` anlegen. Die DSM legt Bind-Mount-Ordner nicht selbst an (Fehler "Bind mount failed ... does not exist").
 Das Image baut GitHub Actions bei jedem Push auf `main`: `ghcr.io/apropo1710/solarpilot:latest` (Paket einmalig auf „öffentlich“ stellen).
-Compose als einzeilige JSON (DSM-Editor):
-
-```
-{"services":{"solarpilot":{"image":"ghcr.io/apropo1710/solarpilot:latest","container_name":"solarpilot","restart":"unless-stopped","ports":["8090:8080"],"volumes":["/volume1/docker/solarpilot/data:/data"],"environment":{"INFLUX_TOKEN":"HIER_TOKEN","ADMIN_PASSWORD":"HIER_PASSWORT"}}}}
-```
+Compose als einzeilige JSON (DSM-Editor): siehe `STATUS.md`, Abschnitt Deployment (mit Speichergrenze `mem_limit` und Watchtower).
 
 Erreichbar unter `http://192.168.178.27:8090`. Passwort und Token ohne `"`, `\` und `$` wählen (Compose wertet `$` aus). Installierbar als App (PWA) ist die Seite nur über HTTPS, z. B. mit dem Reverse-Proxy der DSM; über plain HTTP läuft sie nur als normale Webseite.
 

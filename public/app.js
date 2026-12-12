@@ -2,7 +2,7 @@ const $ = s => document.querySelector(s), main = $('#main'), tip = $('#tip');
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const num = (v, d = 1) => v == null ? '–' : v.toLocaleString('de-DE', { minimumFractionDigits: d, maximumFractionDigits: d });
 const eur = v => v == null ? '–' : v.toLocaleString('de-DE', { style: 'currency', currency: 'EUR' });
-let me = { admin: false }, timers = [], state = { range: 'day', mode: 'power', date: new Date().toLocaleDateString('sv-SE') };
+let me = { admin: false }, timers = [], state = { range: 'day', mode: 'power', date: new Date().toLocaleDateString('sv-SE'), from: '', to: '' };
 
 async function api(path, opt = {}) {
   const r = await fetch('/api' + path, { ...opt, headers: { 'Content-Type': 'application/json' }, body: opt.body ? JSON.stringify(opt.body) : undefined });
@@ -13,12 +13,48 @@ async function api(path, opt = {}) {
 }
 const clearTimers = () => { timers.forEach(clearInterval); timers = []; };
 
+// Letzte Antworten im Browser merken: jede Ansicht erscheint sofort mit dem letzten Stand, frische Daten folgen gleich danach.
+const LS = 'sp:', LS_MAX = 40;
+const cached = path => { try { return JSON.parse(localStorage.getItem(LS + path)); } catch { return null; } };
+function remember(path, val) {
+  try {
+    const keys = (cached('keys') || []).filter(k => k !== path); keys.push(path);
+    while (keys.length > LS_MAX) localStorage.removeItem(LS + keys.shift());
+    localStorage.setItem(LS + path, JSON.stringify(val)); localStorage.setItem(LS + 'keys', JSON.stringify(keys));
+  } catch { try { Object.keys(localStorage).filter(k => k.startsWith(LS)).forEach(k => localStorage.removeItem(k)); } catch { /* kein Speicher */ } }
+}
+async function show(paths, render, onError) {
+  const g = gen, old = paths.map(cached);
+  const shown = old.every(Boolean);
+  if (shown) render(...old);
+  try {
+    const fresh = await Promise.all(paths.map(p => api(p))); if (g !== gen) return;
+    paths.forEach((p, i) => remember(p, fresh[i]));
+    if (!shown || JSON.stringify(fresh) !== JSON.stringify(old)) render(...fresh);
+    // Solange die Historie aufgebaut wird, regelmäßig nachladen.
+    if (fresh.some(f => f && f.building)) timers.push(setTimeout(() => { if (g === gen) show(paths, render, onError); }, 15000));
+  } catch (e) { if (g === gen && !shown) onError(e); }
+}
+const building = r => r.building ? `<div class="warn">Die Historie wird gerade einmalig aufgebaut (${Math.round(r.building.progress * 100)} %). Bis dahin fehlen ältere Werte. Die Ansicht aktualisiert sich von selbst.</div>` : '';
+
 // ---------- Diagramm: echte Pixelbreite, Einheit oben links, Tooltip per Maus/Touch ----------
 let charts = [], gen = 0;
 function niceMax(v) { if (v <= 0) return 1; const p = 10 ** Math.floor(Math.log10(v)), f = v / p; return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 4 ? 4 : f <= 8 ? 8 : 10) * p; }
+// Zoom und Verschieben: el._win = sichtbarer Ausschnitt (Index a bis b). Lupe +/−, Ziehen im Diagramm, Laufleiste darunter.
 function lineChart(el, o) {
+  if (!el._o || el._o.labels.length !== o.labels.length) el._win = null;
+  el._o = o;
+  let raf = 0;
+  const redraw = () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; draw(); }); };
   const draw = () => {
-    const { labels, series, unit } = o, n = labels.length;
+    const N = o.labels.length, minWin = Math.min(N, 6);
+    let { a, b } = el._win || { a: 0, b: N - 1 };
+    if (b - a + 1 < minWin) b = a + minWin - 1;
+    if (b > N - 1) { a -= b - (N - 1); b = N - 1; } if (a < 0) { b -= a; a = 0; }
+    a = Math.max(0, Math.round(a)); b = Math.min(N - 1, Math.round(b));
+    el._win = a === 0 && b === N - 1 ? null : { a, b };
+    const zoomed = !!el._win, labels = o.labels.slice(a, b + 1), unit = o.unit, n = labels.length;
+    const series = o.series.filter(x => !hidden.has(x.name)).map(x => ({ ...x, values: x.values.slice(a, b + 1) }));
     const W = Math.max(280, el.clientWidth || 600), h = W < 520 ? 230 : 270, T = 24, B = 28, R = 26;
     const all = series.flatMap(s => s.values).filter(v => v != null);
     const max = niceMax(Math.max(0.0001, ...all)); let dec = 0; while (dec < 4 && Math.abs(Number((max / 4).toFixed(dec)) - max / 4) > 1e-9) dec++;
@@ -35,21 +71,49 @@ function lineChart(el, o) {
       g += `<path d="${d}" fill="none" stroke="${s.color}" stroke-width="2.2" stroke-linejoin="round"/>`;
       if (n === 1) s.values.forEach((v, i) => { if (v != null) g += `<circle cx="${x(i)}" cy="${y(v)}" r="4" fill="${s.color}"/>`; });
     }
-    el.innerHTML = `<svg viewBox="0 0 ${W} ${h}" width="${W}" height="${h}">${g}</svg>`;
-    const svg = el.firstChild;
+    const tools = N > minWin ? `<div class="zt"><button data-z="in" title="Vergrößern">＋</button><button data-z="out" title="Verkleinern"${zoomed ? '' : ' disabled'}>−</button><button data-z="all" title="Alles zeigen"${zoomed ? '' : ' disabled'}>Alles</button></div>` : '';
+    const bar = zoomed ? `<div class="zb"><div class="zth" style="left:${a / N * 100}%;width:${n / N * 100}%"></div></div>` : '';
+    el.innerHTML = `${tools}<svg viewBox="0 0 ${W} ${h}" width="${W}" height="${h}"${zoomed ? ' class="pan"' : ''}>${g}</svg>${bar}`;
+    const svg = el.querySelector('svg'), pw = W - L - R;
+    const zoom = f => { const c = (a + b) / 2, half = Math.max(minWin, (b - a + 1) * f) / 2; el._win = f === 0 ? null : { a: c - half + 0.5, b: c + half - 0.5 }; draw(); };
+    el.querySelectorAll('[data-z]').forEach(btn => btn.onclick = () => zoom({ in: 0.5, out: 2, all: 0 }[btn.dataset.z]));
     const show = e => {
-      const r = svg.getBoundingClientRect(), px = e.clientX - r.left;
-      const i = Math.max(0, Math.min(n - 1, Math.round((px - L) / (W - L - R) * (n - 1))));
+      const r = svg.getBoundingClientRect(), px = (e.clientX - r.left) * W / r.width;
+      const i = Math.max(0, Math.min(n - 1, Math.round((px - L) / pw * (n - 1))));
       tip.textContent = labels[i] + '\n' + series.map(s => `${s.name}: ${s.values[i] == null ? '–' : num(s.values[i], 2)} ${unit}`).join('\n');
       tip.style.display = 'block'; tip.style.left = Math.min(e.clientX + 12, innerWidth - 200) + 'px'; tip.style.top = Math.max(8, e.clientY - 60) + 'px';
     };
+    // Ziehen verschiebt den Ausschnitt (im Diagramm nach links/rechts, oder am Balken der Laufleiste).
+    const dragger = (target, perPx) => {
+      target.addEventListener('pointerdown', e => {
+        if (!el._win) return;
+        const x0 = e.clientX, a0 = a, b0 = b, k = perPx(); target.setPointerCapture(e.pointerId);
+        const move = ev => { const d = (ev.clientX - x0) * k; el._win = { a: a0 + d, b: b0 + d }; redraw(); };
+        const up = () => { target.removeEventListener('pointermove', move); target.removeEventListener('pointerup', up); target.removeEventListener('pointercancel', up); };
+        target.addEventListener('pointermove', move); target.addEventListener('pointerup', up); target.addEventListener('pointercancel', up);
+      });
+    };
     svg.addEventListener('pointermove', show); svg.addEventListener('pointerdown', show);
     svg.addEventListener('pointerleave', () => tip.style.display = 'none');
+    if (zoomed) {
+      dragger(svg, () => -(n - 1) / (svg.getBoundingClientRect().width * pw / W));
+      const th = el.querySelector('.zth'); dragger(th, () => N / el.querySelector('.zb').getBoundingClientRect().width);
+      el.querySelector('.zb').addEventListener('pointerdown', e => { if (e.target !== e.currentTarget) return; const r = e.currentTarget.getBoundingClientRect(), c = (e.clientX - r.left) / r.width * N, half = n / 2; el._win = { a: c - half, b: c + half - 1 }; draw(); });
+    }
   };
-  charts.push(draw); draw();
+  el._draw = draw; if (!charts.includes(el)) charts.push(el); draw();
 }
-let rt; addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => charts.forEach(f => f()), 150); });
-const legend = s => `<div class="muted">${s.map(x => `<span class="dot" style="background:${x.color};margin-left:10px"></span>${esc(x.name)}`).join('')}</div>`;
+let rt; addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => charts.forEach(el => el.isConnected && el._draw()), 150); });
+// Legende zum Antippen: Linie aus- und einblenden. Gilt für alle Diagramme und bleibt im Browser gespeichert.
+const hidden = new Set((() => { try { return JSON.parse(localStorage.getItem('spHidden')) || []; } catch { return []; } })());
+const legend = s => `<div class="muted lg">${s.map(x => `<button class="lgb${hidden.has(x.name) ? ' off' : ''}" data-n="${esc(x.name)}" title="Antippen zum Aus- oder Einblenden"><span class="dot" style="background:${x.color}"></span>${esc(x.name)}</button>`).join('')}<span class="hint">Antippen blendet aus</span></div>`;
+main.addEventListener('click', e => {
+  const b = e.target.closest('.lgb'); if (!b) return;
+  const n = b.dataset.n; hidden.has(n) ? hidden.delete(n) : hidden.add(n);
+  try { localStorage.setItem('spHidden', JSON.stringify([...hidden])); } catch { /* egal */ }
+  main.querySelectorAll('.lgb').forEach(x => { if (x.dataset.n === n) x.classList.toggle('off', hidden.has(n)); });
+  charts.forEach(el => el.isConnected && el._draw());
+});
 const flash = (el, msg) => { el.textContent = msg; clearTimeout(el._t); el._t = setTimeout(() => el.textContent = '', 3000); };
 function modeBar(onChange) {
   const el = document.createElement('div'); el.className = 'seg';
@@ -67,12 +131,19 @@ function shiftDate(date, range, dir) {
 }
 function title(r) {
   const d = new Date(r.from + 'T12:00:00'), f = o => d.toLocaleDateString('de-DE', o);
+  if (r.range === 'custom') { const e = new Date(addDay(r.to, -1) + 'T12:00:00'), o = { day: 'numeric', month: 'long', year: 'numeric' }; return f(o) + ' bis ' + e.toLocaleDateString('de-DE', o); }
   return { day: f({ weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }), week: 'Woche ab ' + f({ day: 'numeric', month: 'long', year: 'numeric' }), month: f({ month: 'long', year: 'numeric' }), year: f({ year: 'numeric' }), all: 'Gesamt seit 2022' }[r.range];
 }
+const addDay = (d, n) => { const x = new Date(d + 'T12:00:00'); x.setDate(x.getDate() + n); return x.toLocaleDateString('sv-SE'); };
+const rangePath = () => state.range === 'custom' ? `/range?range=custom&date=${state.from}&to=${state.to}` : `/range?range=${state.range}&date=${state.date}`;
 function picker(onChange) {
-  const names = { day: 'Tag', week: 'Woche', month: 'Monat', year: 'Jahr', all: 'Gesamt' };
+  const names = { day: 'Tag', week: 'Woche', month: 'Monat', year: 'Jahr', all: 'Gesamt', custom: 'Zeitraum' };
+  if (!state.to) { state.to = new Date().toLocaleDateString('sv-SE'); state.from = addDay(state.to, -29); }
   const el = document.createElement('div'); el.className = 'seg';
-  el.innerHTML = Object.entries(names).map(([k, v]) => `<button data-r="${k}" class="${state.range === k ? 'on' : ''}">${v}</button>`).join('') + '<span class="sp"></span><button data-d="-1">‹</button><button data-d="0">Heute</button><button data-d="1">›</button>';
+  el.innerHTML = Object.entries(names).map(([k, v]) => `<button data-r="${k}" class="${state.range === k ? 'on' : ''}">${v}</button>`).join('') + '<span class="sp"></span>'
+    + (state.range === 'custom'
+      ? `<label class="muted dr">von <input type="date" id="dFrom" value="${state.from}" min="2022-01-01"></label><label class="muted dr">bis <input type="date" id="dTo" value="${state.to}" min="2022-01-01"></label>`
+      : '<button data-d="-1">‹</button><button data-d="0">Heute</button><button data-d="1">›</button>');
   el.onclick = e => {
     const b = e.target.closest('button'); if (!b) return;
     if (b.dataset.r) state.range = b.dataset.r;
@@ -80,11 +151,17 @@ function picker(onChange) {
     else state.date = shiftDate(state.date, state.range, +b.dataset.d);
     onChange();
   };
+  el.onchange = e => {
+    if (e.target.id === 'dFrom' && e.target.value) state.from = e.target.value;
+    if (e.target.id === 'dTo' && e.target.value) state.to = e.target.value;
+    if (state.to < state.from) [state.from, state.to] = [state.to, state.from];
+    onChange();
+  };
   return el;
 }
-function label(b, gran) {
+function label(b, gran, multi) {
   const d = new Date(gran === 'hour' ? b.key : gran === 'month' ? b.key + '-01T12:00' : gran === 'year' ? b.key + '-01-01T12:00' : b.key + 'T12:00');
-  return gran === 'hour' ? d.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }) : gran === 'day' ? d.toLocaleDateString('de-DE', { day: 'numeric', month: 'numeric' }) : d.toLocaleDateString('de-DE', { month: 'short', year: '2-digit' });
+  return gran === 'hour' ? (multi ? d.toLocaleDateString('de-DE', { weekday: 'short' }) + ' ' : '') + d.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }) : gran === 'day' ? d.toLocaleDateString('de-DE', { day: 'numeric', month: 'numeric' }) : d.toLocaleDateString('de-DE', { month: 'short', year: '2-digit' });
 }
 
 // ---------- Ansichten ----------
@@ -109,10 +186,9 @@ async function viewHome() {
     } catch (e) { $('#tiles').innerHTML = `<div class="err">Live-Werte: ${esc(e.message)}</div>`; }
   };
   liveTick(); timers.push(setInterval(liveTick, 10000));
-  try {
-    const r = await api(`/range?range=${state.range}&date=${state.date}`); if (g !== gen) return;
+  show([rangePath()], r => {
     $('#ttl').textContent = title(r);
-    const bs = r.buckets, labels = bs.map(b => label(b, r.gran)), isH = r.gran === 'hour', cost = state.mode === 'cost';
+    const bs = r.buckets, labels = bs.map(b => label(b, r.gran, r.range === 'custom')), isH = r.gran === 'hour', cost = state.mode === 'cost';
     $('#ct').textContent = chartTitle(isH, cost);
     const S = cost
       ? [{ name: 'Netzkosten', color: '#f87171', values: bs.map(b => b.cost?.gridCost ?? null) }, { name: 'Einspeisevergütung', color: '#a78bfa', values: bs.map(b => b.cost?.feedRevenue ?? null) }, { name: 'Ersparnis', color: '#34d399', values: bs.map(b => b.cost?.saving ?? null), area: true }]
@@ -123,8 +199,8 @@ async function viewHome() {
     $('#sums').innerHTML = tile('Erzeugung', num(t.pv), 'kWh') + tile('Verbrauch', num(t.house), 'kWh') + tile('Netzbezug', num(t.import), 'kWh') + tile('Einspeisung', num(t.export), 'kWh')
       + tile('Autarkie', pct(t.house ? (t.house - t.import) / t.house * 100 : null)) + tile('Eigenverbrauch', pct(t.pv ? (t.pv - t.export) / t.pv * 100 : null))
       + (c ? tile('Netzkosten', eur(c.gridCost)) + tile('Grundpreis', eur(c.base)) + tile('Einspeisevergütung', eur(c.feedRevenue)) + tile('Ersparnis durch Eigenverbrauch', eur(c.saving)) : '');
-    if (t.unpricedHours) $('#msg').innerHTML = `<div class="warn">Für ${t.unpricedHours} Stunden gibt es keinen gültigen Preis, deshalb fehlen dort die Kosten. Preise unter „Einstellungen“ eintragen.</div>`;
-  } catch (e) { if (g === gen) $('#ch').innerHTML = `<div class="err">${esc(e.message)}</div>`; }
+    $('#msg').innerHTML = building(r) + (t.unpricedHours ? `<div class="warn">Für ${t.unpricedHours} Stunden gibt es keinen gültigen Preis, deshalb fehlen dort die Kosten. Preise unter „Einstellungen“ eintragen.</div>` : '');
+  }, e => { $('#ch').innerHTML = `<div class="err">${esc(e.message)}</div>`; });
 }
 function flow({ pv, house, bat, net, soc }) {
   const on = v => v != null && Math.abs(v) > 0.02;
@@ -138,36 +214,32 @@ function flow({ pv, house, bat, net, soc }) {
 }
 
 
-async function viewConsumers() {
-  const g = gen;
+function viewConsumers() {
   main.innerHTML = `<div class="card"><div id="pk"></div><div id="mb"></div><div id="ttl" class="k" style="margin:4px 0"></div><div class="k" id="ct" style="margin:2px 0 6px"></div><div id="ch"></div><div id="lg"></div></div><div class="card tbl" id="tb"></div><div id="msg"></div>`;
   $('#pk').replaceWith(picker(() => viewConsumers())); $('#mb').replaceWith(modeBar(() => viewConsumers()));
-  try {
-    const r = await api(`/range?range=${state.range}&date=${state.date}`); if (g !== gen) return;
+  show([rangePath()], r => {
     $('#ttl').textContent = title(r);
     const cost = state.mode === 'cost', isH = r.gran === 'hour';
     $('#ct').textContent = cost ? 'Netzkosten je Verbraucher in €' : chartTitle(isH, false);
     const cs = [...r.consumers.map(c => ({ id: c.id, name: c.name, color: c.color })), { id: 'rest', name: 'Rest vom Haus', color: '#8b95b3' }];
     const val = (b, id) => cost ? (b.cost?.cons?.[id] ?? null) : id === 'rest' ? b.rest : b.cons[id];
     const S = cs.map(c => ({ name: c.name, color: c.color, values: r.buckets.map(b => val(b, c.id)) }));
-    if (r.buckets.length) lineChart($('#ch'), { labels: r.buckets.map(b => label(b, r.gran)), series: S, unit: cost ? '€' : isH ? 'kW' : 'kWh' }); else $('#ch').innerHTML = noData;
+    if (r.buckets.length) lineChart($('#ch'), { labels: r.buckets.map(b => label(b, r.gran, r.range === 'custom')), series: S, unit: cost ? '€' : isH ? 'kW' : 'kWh' }); else $('#ch').innerHTML = noData;
     $('#lg').innerHTML = legend(S);
     const t = r.totals, tc = t.cost?.cons || {};
     $('#tb').innerHTML = `<table><tr><th>Verbraucher</th><th class="n">kWh</th><th class="n">Anteil</th><th class="n">Netzkosten</th></tr>${cs.map(c => { const k = c.id === 'rest' ? t.rest : t.cons[c.id]; return `<tr><td><span class="dot" style="background:${c.color}"></span>${esc(c.name)}</td><td class="n">${num(k)}</td><td class="n">${t.house ? num((k ?? 0) / t.house * 100, 0) + ' %' : '–'}</td><td class="n">${eur(tc[c.id])}</td></tr>`; }).join('')}
       <tr><td><b>Haus gesamt</b></td><td class="n"><b>${num(t.house)}</b></td><td></td><td class="n"><b>${eur(t.cost?.gridCost)}</b></td></tr></table>`;
-    let m = '<div class="muted">Netzkosten je Verbraucher: Der Netzanteil jeder Stunde (Bezug geteilt durch Hausverbrauch) wird anteilig verteilt, bewertet mit dem damals gültigen Preis. Grundpreis ist nicht enthalten.</div>';
+    let m = building(r) + '<div class="muted">Netzkosten je Verbraucher: Der Netzanteil jeder Stunde (Bezug geteilt durch Hausverbrauch) wird anteilig verteilt, bewertet mit dem damals gültigen Preis. Grundpreis ist nicht enthalten.</div>';
     if (t.unpricedHours) m += `<div class="warn">Für ${t.unpricedHours} Stunden fehlt ein gültiger Preis, dort sind keine Kosten berechnet.</div>`;
     if (t.restNegativeHours) m += `<div class="warn">In ${t.restNegativeHours} Stunden sind die Verbraucher zusammen größer als der Hausverbrauch (Messungenauigkeit). „Rest“ wurde dort auf 0 gesetzt.</div>`;
     $('#msg').innerHTML = m;
-  } catch (e) { if (g === gen) $('#tb').innerHTML = `<div class="err">${esc(e.message)}</div>`; }
+  }, e => { $('#tb').innerHTML = `<div class="err">${esc(e.message)}</div>`; });
 }
 
-async function viewFinance() {
-  const g = gen;
+function viewFinance() {
   main.innerHTML = `<div class="grid" id="t1"></div><div class="grid" id="t2"></div><div class="card"><div class="k">Kumulierter Nutzen in € seit Beginn der Daten</div><div id="ch" style="margin-top:6px"></div><div id="lg"></div></div><div id="msg"></div>`;
-  try {
-    $('#ch').innerHTML = '<div class="muted" style="padding:20px 0">Lade Daten …</div>';
-    const [r, st] = await Promise.all([api('/range?range=all'), api('/settings')]); if (g !== gen) return;
+  $('#ch').innerHTML = '<div class="muted" style="padding:20px 0">Lade Daten …</div>';
+  show(['/range?range=all', '/settings'], (r, st) => {
     const bs = r.buckets, t = r.totals, c = t.cost;
     if (!c) { $('#msg').innerHTML = '<div class="warn">Noch keine Kosten berechenbar: Bitte unter „Einstellungen“ Preise eintragen.</div>'; return; }
     const benefit = b => b.cost ? (b.cost.saving ?? 0) + (b.cost.feedRevenue ?? 0) : 0, total = (c.saving ?? 0) + (c.feedRevenue ?? 0);
@@ -182,32 +254,30 @@ async function viewFinance() {
     } else $('#t2').innerHTML = '<div class="card muted">Für die Amortisation trage unter „Einstellungen“ die Anschaffungskosten deiner Anlage ein.</div>';
     lineChart($('#ch'), { labels: bs.map(b => label(b, 'month')), series: S, unit: '€' });
     $('#lg').innerHTML = legend(S);
-    let m = '<div class="muted">Nutzen = Ersparnis durch Eigenverbrauch (selbst genutzte kWh mal damaliger Bezugspreis) plus Einspeisevergütung. Der Grundpreis fällt auch ohne Anlage an und zählt nicht mit.</div>';
+    let m = building(r) + '<div class="muted">Nutzen = Ersparnis durch Eigenverbrauch (selbst genutzte kWh mal damaliger Bezugspreis) plus Einspeisevergütung. Der Grundpreis fällt auch ohne Anlage an und zählt nicht mit.</div>';
     if (t.unpricedHours) m += `<div class="warn">Für ${t.unpricedHours} Stunden fehlt ein gültiger Preis, dort ist kein Nutzen berechnet.</div>`;
     $('#msg').innerHTML = m;
-  } catch (e) { if (g === gen) $('#t1').innerHTML = `<div class="err">${esc(e.message)}</div>`; }
+  }, e => { $('#t1').innerHTML = `<div class="err">${esc(e.message)}</div>`; });
 }
 
 const CCOL = ['#f59e0b', '#22d3ee', '#f472b6', '#a3e635', '#fb923c', '#c084fc', '#2dd4bf', '#facc15'];
 const MONTHS = ['Jan', 'Feb', 'Mär', 'Apr', 'Mai', 'Jun', 'Jul', 'Aug', 'Sep', 'Okt', 'Nov', 'Dez'], PAL = ['#8b95b3', '#a78bfa', '#60a5fa', '#34d399', '#fbbf24', '#f87171', '#22d3ee'];
 let cmp = 'pv';
-async function viewCompare() {
-  const g = gen;
+function viewCompare() {
   main.innerHTML = `<div class="card"><div class="seg" id="mt"></div><div class="k" id="ct" style="margin:6px 0"></div><div id="ch"></div><div id="lg"></div></div><div class="card tbl" id="rec"></div>`;
   const M = { pv: ['Erzeugung', 'kWh', b => b.pv], house: ['Verbrauch', 'kWh', b => b.house], import: ['Netzbezug', 'kWh', b => b.import], export: ['Einspeisung', 'kWh', b => b.export], saving: ['Ersparnis', '€', b => b.cost?.saving ?? null] };
   $('#mt').innerHTML = Object.entries(M).map(([k, v]) => `<button data-k="${k}" class="${cmp === k ? 'on' : ''}">${v[0]}</button>`).join('');
   $('#mt').onclick = e => { const b = e.target.closest('button'); if (b) { cmp = b.dataset.k; viewCompare(); } };
-  try {
-    $('#ch').innerHTML = '<div class="muted" style="padding:20px 0">Lade Daten … (beim ersten Mal kann das etwas dauern)</div>';
-    const [r, rec] = await Promise.all([api('/range?range=all'), api('/records')]); if (g !== gen) return;
+  $('#ch').innerHTML = '<div class="muted" style="padding:20px 0">Lade Daten …</div>';
+  show(['/range?range=all', '/records'], (r, rec) => {
     const [name, unit, f] = M[cmp], years = [...new Set(r.buckets.map(b => b.key.slice(0, 4)))];
     $('#ct').textContent = `${name} je Monat in ${unit}, ein Jahr pro Linie`;
     const S = years.map((y, i) => ({ name: y, color: PAL[(PAL.length - years.length + i + PAL.length) % PAL.length], values: MONTHS.map((_, m) => { const b = r.buckets.find(x => x.key === `${y}-${String(m + 1).padStart(2, '0')}`); return b ? f(b) : null; }) }));
     lineChart($('#ch'), { labels: MONTHS, series: S, unit }); $('#lg').innerHTML = legend(S);
     const d = k => new Date(k + 'T12:00').toLocaleDateString('de-DE', { day: 'numeric', month: 'long', year: 'numeric' }), mo = k => new Date(k + '-01T12:00').toLocaleDateString('de-DE', { month: 'long', year: 'numeric' });
     const row = (l, x, fmt) => x ? `<tr><td>${l}</td><td>${fmt(x.key)}</td><td class="n">${num(x.v)} kWh</td></tr>` : '';
-    $('#rec').innerHTML = `<div class="k" style="margin-bottom:6px">Rekorde</div><table>${row('Bester Erzeugungstag', rec.day.pv, d)}${row('Höchster Verbrauch an einem Tag', rec.day.house, d)}${row('Höchster Netzbezug an einem Tag', rec.day.import, d)}${row('Höchste Einspeisung an einem Tag', rec.day.export, d)}${row('Bester Erzeugungsmonat', rec.month.pv, mo)}${row('Höchster Verbrauch in einem Monat', rec.month.house, mo)}</table><div class="muted" style="margin-top:6px">Nur vollständige Tage und Monate.</div>`;
-  } catch (e) { if (g === gen) $('#ch').innerHTML = `<div class="err">${esc(e.message)}</div>`; }
+    $('#rec').innerHTML = `<div class="k" style="margin-bottom:6px">Rekorde</div><table>${row('Bester Erzeugungstag', rec.day.pv, d)}${row('Höchster Verbrauch an einem Tag', rec.day.house, d)}${row('Höchster Netzbezug an einem Tag', rec.day.import, d)}${row('Höchste Einspeisung an einem Tag', rec.day.export, d)}${row('Bester Erzeugungsmonat', rec.month.pv, mo)}${row('Höchster Verbrauch in einem Monat', rec.month.house, mo)}</table><div class="muted" style="margin-top:6px">Nur vollständige Tage und Monate.</div>${building(r)}`;
+  }, e => { $('#ch').innerHTML = `<div class="err">${esc(e.message)}</div>`; });
 }
 
 async function viewAdmin() {
@@ -220,10 +290,10 @@ async function viewAdmin() {
     <p class="row"><button class="btn g" id="addP">+ Zeitraum</button><button class="btn" id="saveP">Speichern</button><span id="mP" class="muted"></span></p></div>
     <div class="card tbl"><div class="k">Allgemein</div><table><tr><td>Einspeisevergütung ct/kWh</td><td><input id="feed" inputmode="decimal" value="${st.feed_ct}"></td></tr><tr><td>Anschaffungskosten der Anlage € (optional, für die Amortisation)</td><td><input id="inv" inputmode="decimal" value="${st.invest_eur ?? ''}"></td></tr></table>
     <p class="row"><button class="btn" id="saveS">Speichern</button><span id="mS" class="muted"></span></p></div>
-    <div class="card tbl"><div class="k">Verbraucher</div><p class="muted">Messreihen in der InfluxDB (Leistung in Watt). „Rest vom Haus“ wird automatisch berechnet.</p>
+    <div class="card tbl"><div class="k">Verbraucher</div><p class="muted">Shelly-Steckdosen: <b>„Shelly-Steckdosen automatisch hinzufügen“</b> drücken. Alle neuen Steckdosen erscheinen dann in der Liste. Namen und Farben bei Bedarf anpassen, danach <b>„Speichern“</b>. Ohne Speichern wird nichts übernommen. „Rest vom Haus“ wird automatisch berechnet.</p>
     <table id="ct"><tr><th>Name</th><th>Measurement</th><th>Feld</th><th>Farbe</th><th></th></tr></table>
-    <p class="row"><button class="btn g" id="addC">+ Verbraucher</button><button class="btn g" id="disc">Aus Datenquelle übernehmen</button><button class="btn" id="saveC">Speichern</button><span id="mC" class="muted"></span></p></div>
-    <div class="card"><div class="k">Datenquelle prüfen</div><p class="muted">Zeigt, welche Measurements und Felder in der InfluxDB liegen.</p><button class="btn g" id="chk">Prüfen</button><pre id="sch" class="muted" style="white-space:pre-wrap"></pre></div>`;
+    <p class="row"><button class="btn g" id="addC">+ Verbraucher von Hand</button><button class="btn g" id="disc">Shelly-Steckdosen automatisch hinzufügen</button><button class="btn" id="saveC">Speichern</button><span id="mC" class="muted"></span></p></div>
+    <div class="card"><div class="k">Datenquelle prüfen</div><p class="muted">Nur zur Fehlersuche: zeigt, welche Messreihen in der InfluxDB liegen. Für die Steckdosen nicht nötig.</p><button class="btn g" id="chk">Prüfen</button><pre id="sch" class="muted" style="white-space:pre-wrap"></pre></div>`;
   const pr = (p = {}) => `<tr><td><input type="date" value="${esc(p.valid_from || '')}"></td><td><input inputmode="decimal" value="${p.buy_ct ?? ''}"></td><td><input inputmode="decimal" value="${p.base_eur_month ?? ''}"></td><td><button class="btn g">✕</button></td></tr>`;
   const cr = (c = {}) => `<tr data-id="${c.id || ''}"><td><input value="${esc(c.name || '')}"></td><td><input value="${esc(c.measurement || '')}"></td><td><input value="${esc(c.field || '')}"></td><td><input type="color" value="${esc(c.color || '#f59e0b')}"></td><td><button class="btn g">✕</button></td></tr>`;
   $('#pt').insertAdjacentHTML('beforeend', prices.map(pr).join('')); $('#ct').insertAdjacentHTML('beforeend', cons.map(cr).join(''));
