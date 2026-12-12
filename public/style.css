@@ -27,3 +27,5 @@ svg.pan{cursor:grab;touch-action:pan-y}.zb{position:relative;height:14px;backgro
 .dr{display:flex;align-items:center;gap:6px}.dr input{width:auto;padding:4px 6px}
 #ch{user-select:none;-webkit-user-select:none}
 #fs{background:none;border:1px solid var(--line);color:var(--m);border-radius:8px;width:34px;height:34px;font-size:17px;cursor:pointer}#fs:hover{color:var(--t)}
+#ch.busy{opacity:.45;transition:opacity .15s}
+td.best{color:var(--bat);font-weight:600}th .muted{font-weight:400;font-size:11px}

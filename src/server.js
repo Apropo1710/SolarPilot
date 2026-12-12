@@ -11,7 +11,7 @@ import { rangeFor, localDate, makeBuilder, rollupMonths, dayStart, HISTORY_FROM 
 import { createStore } from './store.js';
 
 const PUB = join(fileURLToPath(new URL('.', import.meta.url)), '..', 'public');
-const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.svg': 'image/svg+xml' };
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon' };
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 export function createApp(cfg, { fetchHours = influx.hourly, fetchLast = influx.last, fetchSchema = influx.schema, fetchPlugs = influx.discoverPlugs } = {}) {

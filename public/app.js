@@ -42,7 +42,7 @@ let charts = [], gen = 0;
 function niceMax(v) { if (v <= 0) return 1; const p = 10 ** Math.floor(Math.log10(v)), f = v / p; return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 4 ? 4 : f <= 8 ? 8 : 10) * p; }
 // Zoom und Verschieben: el._win = sichtbarer Ausschnitt (Index a bis b). Lupe +/−, Ziehen im Diagramm, Laufleiste darunter.
 function lineChart(el, o) {
-  if (!el._o || el._o.labels.length !== o.labels.length) el._win = null;
+  if (!el._o || el._o.labels.length !== o.labels.length || el._o.labels[0] !== o.labels[0] || el._o.labels.at(-1) !== o.labels.at(-1)) el._win = null;
   el._o = o;
   let raf = 0;
   const redraw = () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; draw(); }); };
@@ -123,6 +123,17 @@ function modeBar(onChange) {
 }
 
 // ---------- Zeitraum-Auswahl ----------
+// Zeitraum oder Modus wechseln: nur Knöpfe und Diagramm laden neu, Kacheln und Energiefluss bleiben stehen.
+// Das alte Diagramm bleibt (leicht abgedunkelt) sichtbar, bis das neue fertig ist.
+let rangeSeq = 0;
+function rangeView(render, onError) {
+  const load = () => {
+    const my = ++rangeSeq, box = $('#ch'); if (box) box.classList.add('busy');
+    show([rangePath()], (...a) => { if (my !== rangeSeq) return; $('#ch')?.classList.remove('busy'); render(...a); }, e => { if (my === rangeSeq) { $('#ch')?.classList.remove('busy'); onError(e); } });
+  };
+  const refresh = () => { $('#pk').replaceChildren(picker(refresh)); $('#mb').replaceChildren(modeBar(refresh)); load(); };
+  refresh();
+}
 function shiftDate(date, range, dir) {
   const d = new Date(date + 'T12:00:00');
   if (range === 'day') d.setDate(d.getDate() + dir); else if (range === 'week') d.setDate(d.getDate() + 7 * dir);
@@ -173,7 +184,6 @@ const chartTitle = (isH, cost) => cost ? 'Kosten in € (ohne Grundpreis)' : isH
 async function viewHome() {
   const g = gen;
   main.innerHTML = `<div class="grid" id="tiles"></div><div class="card"><div class="k">Energiefluss</div><div id="flow"></div></div><div class="card"><div id="pk"></div><div id="mb"></div><div id="ttl" class="k" style="margin:4px 0"></div><div class="k" id="ct" style="margin:2px 0 6px"></div><div id="ch"></div><div id="lg"></div><div id="msg"></div></div><div class="grid" id="sums"></div>`;
-  $('#pk').replaceWith(picker(() => viewHome())); $('#mb').replaceWith(modeBar(() => viewHome()));
   const liveTick = async () => {
     try {
       const { values: v, ageSec } = await api('/live'); if (g !== gen) return; const kw = k => v[k] == null ? null : v[k] / 1000;
@@ -182,11 +192,11 @@ async function viewHome() {
       $('#tiles').innerHTML = tile('Erzeugung', num(pv, 2), 'kW', 'var(--pv)') + tile('Hausverbrauch', num(house, 2), 'kW', 'var(--house)')
         + tile('Akku', v.soc == null ? '–' : num(v.soc, 0), `% ${bat == null ? '' : bat > 0.02 ? '· lädt ' + num(bat, 2) + ' kW' : bat < -0.02 ? '· entlädt ' + num(-bat, 2) + ' kW' : ''}`, 'var(--bat)')
         + tile('Netz', num(net == null ? null : Math.abs(net), 2), `kW ${net == null ? '' : net > 0.02 ? 'Bezug' : net < -0.02 ? 'Einspeisung' : ''}`, net > 0 ? 'var(--grid)' : 'var(--feed)');
-      $('#flow').innerHTML = flow({ pv, house, bat, net, soc: v.soc }) + (ageSec == null ? '<div class="warn">Keine Live-Werte der letzten 30 Minuten.</div>' : `<div class="muted">Stand vor ${ageSec} s</div>`);
+      $('#flow').innerHTML = flow({ pv, house, bat, net, soc: v.soc }) + (ageSec == null ? '<div class="warn">Keine Live-Werte der letzten 30 Minuten.</div>' : `<div class="muted">Stand vor ${ageSec} s. Aufteilung: Erzeugung zuerst ins Haus, dann in den Akku, der Rest ins Netz.</div>`);
     } catch (e) { $('#tiles').innerHTML = `<div class="err">Live-Werte: ${esc(e.message)}</div>`; }
   };
   liveTick(); timers.push(setInterval(liveTick, 10000));
-  show([rangePath()], r => {
+  rangeView(r => {
     $('#ttl').textContent = title(r);
     const bs = r.buckets, labels = bs.map(b => label(b, r.gran, r.range === 'custom')), isH = r.gran === 'hour', cost = state.mode === 'cost';
     $('#ct').textContent = chartTitle(isH, cost);
@@ -202,22 +212,32 @@ async function viewHome() {
     $('#msg').innerHTML = building(r) + (t.unpricedHours ? `<div class="warn">Für ${t.unpricedHours} Stunden gibt es keinen gültigen Preis, deshalb fehlen dort die Kosten. Preise unter „Einstellungen“ eintragen.</div>` : '');
   }, e => { $('#ch').innerHTML = `<div class="err">${esc(e.message)}</div>`; });
 }
+// Energiefluss nach Bilanz: Standardregel wie bei Solar-Systemen üblich. Erzeugung geht zuerst ins Haus, dann in den Akku, der Rest ins Netz.
+// Der Bedarf des Hauses kommt danach aus dem Akku, dann aus dem Netz. Die Messwerte allein sagen nicht, wer wen versorgt, deshalb ist das eine Annahme.
+function flows({ pv, house, bat, net }) {
+  const z = v => Math.max(0, v || 0);
+  const p = z(pv), h = z(house), c = z(bat), d = z(-bat), i = z(net), e = z(-net);
+  const pvHouse = Math.min(p, h), pvLeft = p - pvHouse, pvBat = Math.min(pvLeft, c), pvGrid = Math.min(pvLeft - pvBat, e);
+  const need = h - pvHouse, batHouse = Math.min(d, need), gridHouse = Math.min(i, need - batHouse);
+  return { pvHouse, pvBat, pvGrid, batHouse, gridHouse, gridBat: Math.max(0, Math.min(i - gridHouse, c - pvBat)), batGrid: Math.max(0, Math.min(d - batHouse, e - pvGrid)) };
+}
 function flow({ pv, house, bat, net, soc }) {
-  const on = v => v != null && Math.abs(v) > 0.02;
-  const p = (d, c, act, rev, dur) => `<path d="${d}" stroke="${c}" ${act ? `stroke-dasharray="2 9"><animate attributeName="stroke-dashoffset" to="${rev ? 110 : -110}" dur="${dur}s" repeatCount="indefinite"/>` : 'opacity=".25">'}</path>`;
+  const f = flows({ pv, house, bat, net }), on = v => v > 0.02;
+  const C = { pv: '#fbbf24', grid: '#f87171', bat: '#34d399' };
+  const line = (d, c, v, dur, lx, ly) => `<path d="${d}" stroke="${c}" ${on(v) ? `stroke-dasharray="2 9"><animate attributeName="stroke-dashoffset" to="-110" dur="${dur}s" repeatCount="indefinite"/>` : 'opacity=".2">'}</path>${on(v) ? `<text x="${lx}" y="${ly}" fill="${c}" font-size="11" text-anchor="middle" stroke="none">${num(v, 2)}</text>` : ''}`;
   const node = (cx, cy, c, name, val) => `<circle cx="${cx}" cy="${cy}" r="38" fill="#10172b" stroke="${c}" stroke-width="2"/><text x="${cx}" y="${cy - 2}" fill="#e8ecf8" font-size="15" text-anchor="middle">${name}</text><text x="${cx}" y="${cy + 14}" fill="${c}" font-size="14" text-anchor="middle">${val}</text>`;
   const k = v => v == null ? '–' : num(Math.abs(v), 2) + ' kW';
-  return `<svg viewBox="0 0 480 250"><g fill="none" stroke-width="3" stroke-linecap="round">
-    ${p('M240 83V125', '#fbbf24', on(pv), false, 2)}${p('M240 125H80V167', '#60a5fa', on(house), false, 2.5)}
-    ${p('M240 125V167', '#34d399', on(bat), bat < 0, 3)}${p('M240 125H400V167', net > 0 ? '#f87171' : '#a78bfa', on(net), net > 0, 3)}</g>
-    ${node(240, 45, '#fbbf24', 'PV', k(pv))}${node(80, 205, '#60a5fa', 'Haus', k(house))}${node(240, 205, '#34d399', soc == null ? 'Akku' : 'Akku ' + num(soc, 0) + ' %', k(bat))}${node(400, 205, net > 0 ? '#f87171' : '#a78bfa', 'Netz', k(net))}</svg>`;
+  return `<svg viewBox="0 0 480 300"><g fill="none" stroke-width="3" stroke-linecap="round">
+    ${line('M222 78L98 172', C.pv, f.pvHouse, 2.2, 148, 118)}${line('M240 85V165', C.pv, f.pvBat, 2.2, 258, 128)}${line('M258 78L382 172', C.pv, f.pvGrid, 2.2, 332, 118)}
+    ${line('M200 205H122', C.bat, f.batHouse, 2.6, 160, 197)}${line('M360 205H280', C.grid, f.gridBat, 2.6, 320, 197)}${line('M280 205H360', C.bat, f.batGrid, 2.6, 320, 197)}
+    ${line('M384 238Q240 300 96 238', C.grid, f.gridHouse, 3, 240, 282)}</g>
+    ${node(240, 45, C.pv, 'PV', k(pv))}${node(80, 205, '#60a5fa', 'Haus', k(house))}${node(240, 205, C.bat, soc == null ? 'Akku' : 'Akku ' + num(soc, 0) + ' %', k(bat))}${node(400, 205, net > 0 ? C.grid : '#a78bfa', 'Netz', k(net))}</svg>`;
 }
 
 
 function viewConsumers() {
   main.innerHTML = `<div class="card"><div id="pk"></div><div id="mb"></div><div id="ttl" class="k" style="margin:4px 0"></div><div class="k" id="ct" style="margin:2px 0 6px"></div><div id="ch"></div><div id="lg"></div></div><div class="card tbl" id="tb"></div><div id="msg"></div>`;
-  $('#pk').replaceWith(picker(() => viewConsumers())); $('#mb').replaceWith(modeBar(() => viewConsumers()));
-  show([rangePath()], r => {
+  rangeView(r => {
     $('#ttl').textContent = title(r);
     const cost = state.mode === 'cost', isH = r.gran === 'hour';
     $('#ct').textContent = cost ? 'Netzkosten je Verbraucher in €' : chartTitle(isH, false);
@@ -261,9 +281,38 @@ function viewFinance() {
 
 const CCOL = ['#f59e0b', '#22d3ee', '#f472b6', '#a3e635', '#fb923c', '#c084fc', '#2dd4bf', '#facc15'];
 const MONTHS = ['Jan', 'Feb', 'Mär', 'Apr', 'Mai', 'Jun', 'Jul', 'Aug', 'Sep', 'Okt', 'Nov', 'Dez'], PAL = ['#8b95b3', '#a78bfa', '#60a5fa', '#34d399', '#fbbf24', '#f87171', '#22d3ee'];
-let cmp = 'pv';
+let cmp = 'pv', ymode = 'full';
+// Jahresvergleich als Tabelle. Beste Werte werden nur unter Jahren mit vollständigem Zeitraum hervorgehoben,
+// damit das laufende Jahr und das Teiljahr 2022 (Anlage seit April) nicht automatisch schlecht aussehen.
+function yearTable(r) {
+  const el = $('#ytab'); if (!el) return;
+  const now = new Date(), cy = now.getFullYear(), done = now.getMonth(); // done = Zahl abgeschlossener Monate im laufenden Jahr
+  const mode = ymode === 'same' && done > 0 ? 'same' : 'full';
+  const years = [...new Set(r.buckets.map(b => +b.key.slice(0, 4)))].sort();
+  const add = (a, v) => v == null ? a : (a ?? 0) + v;
+  const cols = years.map(y => {
+    const win = mode === 'same' ? done : y === cy ? now.getMonth() + 1 : 12, bs = r.buckets.filter(b => +b.key.slice(0, 4) === y && +b.key.slice(5) <= win);
+    const first = bs.length ? +bs[0].key.slice(5) : 1, t = {};
+    for (const b of bs) for (const [k, v] of [['pv', b.pv], ['house', b.house], ['import', b.import], ['export', b.export], ['grid', b.cost?.gridCost], ['feed', b.cost?.feedRevenue], ['saving', b.cost?.saving]]) t[k] = add(t[k], v);
+    t.self = t.house ? (t.house - (t.import ?? 0)) / t.house * 100 : null; t.own = t.pv ? (t.pv - (t.export ?? 0)) / t.pv * 100 : null;
+    t.benefit = t.saving == null && t.feed == null ? null : (t.saving ?? 0) + (t.feed ?? 0);
+    const partialNow = y === cy && mode === 'full';
+    const note = partialNow ? `bisher (bis ${MONTHS[now.getMonth()]})` : first > 1 ? `ab ${MONTHS[first - 1]}` : bs.length < win ? 'unvollständig' : '';
+    return { y, t, note, complete: !note && bs.length > 0 };
+  });
+  const rows = [['Erzeugung', 'pv', v => num(v, 0) + ' kWh', 'max'], ['Verbrauch', 'house', v => num(v, 0) + ' kWh', null], ['Netzbezug', 'import', v => num(v, 0) + ' kWh', 'min'], ['Einspeisung', 'export', v => num(v, 0) + ' kWh', null],
+    ['Autarkie', 'self', v => pct(v), 'max'], ['Eigenverbrauch', 'own', v => pct(v), 'max'], ['Netzkosten', 'grid', eur, 'min'], ['Einspeisevergütung', 'feed', eur, 'max'], ['Ersparnis durch Eigenverbrauch', 'saving', eur, 'max'], ['Nutzen gesamt', 'benefit', eur, 'max']];
+  const full = cols.filter(c => c.complete);
+  const best = (k, dir) => { const v = full.map(c => c.t[k]).filter(x => x != null); return dir && v.length > 1 ? (dir === 'max' ? Math.max(...v) : Math.min(...v)) : null; };
+  const label = mode === 'same' ? `Jan bis ${MONTHS[done - 1]}` : 'ganze Jahre';
+  el.innerHTML = `<div class="seg"><div class="k" style="margin-right:8px">Jahre im Vergleich</div><button data-y="full" class="${mode === 'full' ? 'on' : ''}">Ganze Jahre</button>${done > 0 ? `<button data-y="same" class="${mode === 'same' ? 'on' : ''}">Gleicher Zeitraum (Jan bis ${MONTHS[done - 1]})</button>` : ''}</div>
+    <table><tr><th></th>${cols.map(c => `<th class="n">${c.y}${c.note ? `<br><span class="muted">${c.note}</span>` : ''}</th>`).join('')}</tr>
+    ${rows.map(([n, k, f, dir]) => { const b = best(k, dir); return `<tr><td>${n}</td>${cols.map(c => { const v = c.t[k]; return `<td class="n${b != null && c.complete && v === b ? ' best' : ''}">${v == null ? '–' : f(v)}</td>`; }).join('')}</tr>`; }).join('')}</table>
+    <div class="muted" style="margin-top:6px">Grün = bestes Jahr (${label}), nur unter Jahren mit vollständigem Zeitraum. Kosten mit den damals gültigen Preisen gerechnet, ohne Grundpreis.</div>`;
+  el.querySelector('.seg').onclick = e => { const b = e.target.closest('button'); if (b) { ymode = b.dataset.y; yearTable(r); } };
+}
 function viewCompare() {
-  main.innerHTML = `<div class="card"><div class="seg" id="mt"></div><div class="k" id="ct" style="margin:6px 0"></div><div id="ch"></div><div id="lg"></div></div><div class="card tbl" id="rec"></div>`;
+  main.innerHTML = `<div class="card"><div class="seg" id="mt"></div><div class="k" id="ct" style="margin:6px 0"></div><div id="ch"></div><div id="lg"></div></div><div class="card tbl" id="ytab"></div><div class="card tbl" id="rec"></div>`;
   const M = { pv: ['Erzeugung', 'kWh', b => b.pv], house: ['Verbrauch', 'kWh', b => b.house], import: ['Netzbezug', 'kWh', b => b.import], export: ['Einspeisung', 'kWh', b => b.export], saving: ['Ersparnis', '€', b => b.cost?.saving ?? null] };
   $('#mt').innerHTML = Object.entries(M).map(([k, v]) => `<button data-k="${k}" class="${cmp === k ? 'on' : ''}">${v[0]}</button>`).join('');
   $('#mt').onclick = e => { const b = e.target.closest('button'); if (b) { cmp = b.dataset.k; viewCompare(); } };
@@ -273,6 +322,7 @@ function viewCompare() {
     $('#ct').textContent = `${name} je Monat in ${unit}, ein Jahr pro Linie`;
     const S = years.map((y, i) => ({ name: y, color: PAL[(PAL.length - years.length + i + PAL.length) % PAL.length], values: MONTHS.map((_, m) => { const b = r.buckets.find(x => x.key === `${y}-${String(m + 1).padStart(2, '0')}`); return b ? f(b) : null; }) }));
     lineChart($('#ch'), { labels: MONTHS, series: S, unit }); $('#lg').innerHTML = legend(S);
+    yearTable(r);
     const d = k => new Date(k + 'T12:00').toLocaleDateString('de-DE', { day: 'numeric', month: 'long', year: 'numeric' }), mo = k => new Date(k + '-01T12:00').toLocaleDateString('de-DE', { month: 'long', year: 'numeric' });
     const row = (l, x, fmt) => x ? `<tr><td>${l}</td><td>${fmt(x.key)}</td><td class="n">${num(x.v)} kWh</td></tr>` : '';
     $('#rec').innerHTML = `<div class="k" style="margin-bottom:6px">Rekorde</div><table>${row('Bester Erzeugungstag', rec.day.pv, d)}${row('Höchster Verbrauch an einem Tag', rec.day.house, d)}${row('Höchster Netzbezug an einem Tag', rec.day.import, d)}${row('Höchste Einspeisung an einem Tag', rec.day.export, d)}${row('Bester Erzeugungsmonat', rec.month.pv, mo)}${row('Höchster Verbrauch in einem Monat', rec.month.house, mo)}</table><div class="muted" style="margin-top:6px">Nur vollständige Tage und Monate.</div>${building(r)}`;
@@ -297,14 +347,21 @@ async function viewAdmin() {
   const cr = (c = {}) => `<tr data-id="${c.id || ''}"><td><input value="${esc(c.name || '')}"></td><td><input value="${esc(c.measurement || '')}"></td><td><input value="${esc(c.field || '')}"></td><td><input type="color" value="${esc(c.color || '#f59e0b')}"></td><td><button class="btn g">✕</button></td></tr>`;
   $('#pt').insertAdjacentHTML('beforeend', prices.map(pr).join('')); $('#ct').insertAdjacentHTML('beforeend', cons.map(cr).join(''));
   const dec = s => Number(String(s).replace(',', '.')), r4 = v => Math.round(v * 1e4) / 1e4;
+  // Preis-Zeilen nach Datum sortieren (Zeilen ohne Datum ans Ende).
+  const sortPrices = () => {
+    const t = $('#pt'), rows = [...t.querySelectorAll('tr')].slice(1);
+    rows.sort((a, b) => (a.querySelector('input').value || '9999').localeCompare(b.querySelector('input').value || '9999')).forEach(r => t.appendChild(r));
+  };
+  main.onchange = e => { if (e.target.type === 'date' && e.target.closest('#pt')) sortPrices(); };
   main.onclick = async e => {
     const id = e.target.id, b = e.target.closest('button'); if (!b) return;
     if (b.textContent === '✕') return b.closest('tr').remove();
     if (id === 'addP') $('#pt').insertAdjacentHTML('beforeend', pr({ valid_from: new Date().toLocaleDateString('sv-SE') }));
     if (id === 'addC') $('#ct').insertAdjacentHTML('beforeend', cr({ measurement: '' }));
     if (id === 'saveP') try {
-      const f = $('#net').checked ? 1.19 : 1, rows = [...$('#pt').querySelectorAll('tr')].slice(1).map(r => [...r.querySelectorAll('input')].map(i => i.value));
-      const list = rows.map(([a, bu, ba]) => ({ valid_from: a, buy_ct: r4(dec(bu) * f), base_eur_month: r4(dec(ba) * f) }));
+      const f = $('#net').checked ? 1.19 : 1;
+      sortPrices();
+      const list = [...$('#pt').querySelectorAll('tr')].slice(1).map(r => [...r.querySelectorAll('input')].map(i => i.value)).map(([a, bu, ba]) => ({ valid_from: a, buy_ct: r4(dec(bu) * f), base_eur_month: r4(dec(ba) * f) }));
       if (list.some(p => !isFinite(p.buy_ct) || !isFinite(p.base_eur_month))) throw new Error('Bitte alle Zahlen ausfüllen');
       const saved = await api('/prices', { method: 'PUT', body: list });
       $('#pt').innerHTML = '<tr><th>Gültig ab</th><th>Bezug ct/kWh</th><th>Grundpreis €/Monat</th><th></th></tr>' + saved.map(pr).join(''); $('#net').checked = false; flash($('#mP'), 'Gespeichert');
@@ -331,7 +388,7 @@ function viewLogin() {
 // ---------- Routing ----------
 const views = { '': viewHome, verbraucher: viewConsumers, finanzen: viewFinance, vergleich: viewCompare, preise: viewAdmin };
 async function route() {
-  clearTimers(); charts = []; gen++; main.onclick = null; tip.style.display = 'none';
+  clearTimers(); charts = []; gen++; main.onclick = null; main.onchange = null; tip.style.display = 'none';
   const h = location.hash.slice(1);
   $('#nav').innerHTML = [['', 'Übersicht'], ['verbraucher', 'Verbraucher'], ['finanzen', 'Finanzen'], ['vergleich', 'Vergleich'], ['preise', 'Einstellungen']].map(([k, v]) => `<a href="#${k}" class="${h === k ? 'on' : ''}">${v}</a>`).join('') + (me.admin ? '<a href="#" id="lo">Abmelden</a>' : '');
   if (!me.admin && me.loginRequired && h !== 'preise') return viewLogin();
