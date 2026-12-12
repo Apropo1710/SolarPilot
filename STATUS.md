@@ -24,6 +24,6 @@ Preisauswertung Amortisation, Jahresvergleiche, Rekorde, Trends.
 - Zähler-Verbraucher (kWh statt W)
 
 ## Getestet
-- CI (Node-Tests, 10 Stück): lokal bestanden (Zeitzonen, Preise, Kostenverteilung, Login, API). GitHub-Lauf: offen.
+- CI (Node-Tests, 10 Stück): lokal bestanden (Zeitzonen, Preise, Kostenverteilung, Login, API). GitHub-Lauf (Tests + Docker-Image bauen und nach ghcr pushen): grün.
 - Browser-Test mit Fake-InfluxDB: Übersicht und Verbraucher gerendert (Handybreite).
 - Gerätetest mit echter InfluxDB auf der NAS: nichts.
