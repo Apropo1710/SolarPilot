@@ -25,11 +25,14 @@ Trends, Klimageräte-Werte am Gerät prüfen, Shelly-Verbraucher, Strompreisbrem
 - Finanzen (Nutzen, Amortisation mit Anschaffungskosten), Vergleich (Jahre als Linien), Rekorde, Autarkie und Eigenverbrauch.
 - Einspeisevergütung als Einzelwert, Preise brutto mit Netto-Umschalter, Hinweis "Gespeichert" verschwindet, ETag für Dateien, Abmelden oben.
 
+## Shelly-Steckdosen (12.12.)
+- `iobroker/shelly-to-influx.js`: schreibt jede Minute alle `shelly.0.*.Relay*.Power` als Measurement `shelly_<Geräte-ID>` (Feld `power` in W, Feld `name`). Läuft beim Nutzer (9 von 11 Steckdosen online, 2 nur im Sommer).
+- Einstellungen → Verbraucher → "Aus Datenquelle übernehmen" legt gefundene Steckdosen an (Erkennung über Measurement `shelly_*`, Feld `name`, letztes Jahr). Flux-Abfrage nur mit Fake-Daten getestet, nicht gegen die echte InfluxDB.
+
 ## Sammelliste (Kleinigkeiten, gebündelt umsetzen)
 - Passwort im Admin änderbar (aktuell nur über Umgebungsvariable)
 - Zähler-Verbraucher (kWh statt W)
 - Strompreisbremse/Entlastungsbetrag 2023 abbilden (optional)
-- Shelly-Steckdosen: ioBroker-Skript, wenn Datenpunkte bekannt
 
 ## Getestet
 - CI: 13 Node-Tests (Zeitzonen, Preise, Kosten, Login, Einstellungen, ETag, API) lokal grün; GitHub-Lauf nach Push prüfen.

@@ -9,7 +9,7 @@ import { loadConfig } from '../src/config.js';
 const cfg = loadConfig({ DATA_DIR: mkdtempSync(join(tmpdir(), 'sp-')), ADMIN_PASSWORD: 'geheim', INFLUX_TOKEN: 'x', PUBLIC_VIEW: '0' });
 const t = Date.UTC(2026, 11, 12, 10);
 const fakeHours = async (_c, pairs) => pairs.flatMap(p => [{ t, key: `${p.m}/${p.f}`, v: p.m === 'house' ? 2000 : p.f === 'import_power' ? 1000 : 500 }]);
-const { server } = createApp(cfg, { fetchHours: fakeHours, fetchLast: async () => [], fetchSchema: async () => ({}) });
+const { server } = createApp(cfg, { fetchHours: fakeHours, fetchLast: async () => [], fetchSchema: async () => ({}), fetchPlugs: async () => [{ measurement: 'shelly_x', name: 'Test' }] });
 await new Promise(r => server.listen(0, r));
 const base = `http://127.0.0.1:${server.address().port}`;
 const J = { 'Content-Type': 'application/json' };
@@ -65,4 +65,11 @@ test('Rekorde-Endpunkt antwortet', async () => {
   const r = await fetch(base + '/api/records', { headers: { cookie: l.headers.get('set-cookie').split(';')[0] } });
   assert.equal(r.status, 200);
   assert.ok('day' in await r.json());
+});
+
+test('Steckdosen-Erkennung nur für Admin', async () => {
+  assert.equal((await fetch(base + '/api/discover')).status, 401);
+  const l = await fetch(base + '/api/login', { method: 'POST', headers: J, body: '{"password":"geheim"}' });
+  const r = await (await fetch(base + '/api/discover', { headers: { cookie: l.headers.get('set-cookie').split(';')[0] } })).json();
+  assert.equal(r[0].measurement, 'shelly_x');
 });

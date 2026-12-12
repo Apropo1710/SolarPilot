@@ -67,3 +67,13 @@ schema.measurementFieldKeys(bucket: ${q(cfg.bucket)}, measurement: ${q(m)})`;
   }
   return out;
 }
+
+// Steckdosen, die das ioBroker-Skript schreibt: Measurement shelly_*, Feld name = Anzeigename.
+export async function discoverPlugs(cfg) {
+  const flux = `from(bucket: ${q(cfg.bucket)})
+  |> range(start: -1y)
+  |> filter(fn: (r) => r._measurement =~ /^shelly_/ and r._field == "name")
+  |> last()
+  |> keep(columns: ["_measurement", "_value"])`;
+  return (await query(cfg, flux)).map(r => ({ measurement: r._measurement, name: r._value })).sort((a, b) => a.name.localeCompare(b.name, 'de'));
+}

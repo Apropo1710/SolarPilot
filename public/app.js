@@ -184,6 +184,7 @@ async function viewFinance() {
   } catch (e) { $('#t1').innerHTML = `<div class="err">${esc(e.message)}</div>`; }
 }
 
+const CCOL = ['#f59e0b', '#22d3ee', '#f472b6', '#a3e635', '#fb923c', '#c084fc', '#2dd4bf', '#facc15'];
 const MONTHS = ['Jan', 'Feb', 'Mär', 'Apr', 'Mai', 'Jun', 'Jul', 'Aug', 'Sep', 'Okt', 'Nov', 'Dez'], PAL = ['#8b95b3', '#a78bfa', '#60a5fa', '#34d399', '#fbbf24', '#f87171', '#22d3ee'];
 let cmp = 'pv';
 async function viewCompare() {
@@ -214,7 +215,7 @@ async function viewAdmin() {
     <p class="row"><button class="btn" id="saveS">Speichern</button><span id="mS" class="muted"></span></p></div>
     <div class="card tbl"><div class="k">Verbraucher</div><p class="muted">Messreihen in der InfluxDB (Leistung in Watt). „Rest vom Haus“ wird automatisch berechnet.</p>
     <table id="ct"><tr><th>Name</th><th>Measurement</th><th>Feld</th><th>Farbe</th><th></th></tr></table>
-    <p class="row"><button class="btn g" id="addC">+ Verbraucher</button><button class="btn" id="saveC">Speichern</button><span id="mC" class="muted"></span></p></div>
+    <p class="row"><button class="btn g" id="addC">+ Verbraucher</button><button class="btn g" id="disc">Aus Datenquelle übernehmen</button><button class="btn" id="saveC">Speichern</button><span id="mC" class="muted"></span></p></div>
     <div class="card"><div class="k">Datenquelle prüfen</div><p class="muted">Zeigt, welche Measurements und Felder in der InfluxDB liegen.</p><button class="btn g" id="chk">Prüfen</button><pre id="sch" class="muted" style="white-space:pre-wrap"></pre></div>`;
   const pr = (p = {}) => `<tr><td><input type="date" value="${esc(p.valid_from || '')}"></td><td><input inputmode="decimal" value="${p.buy_ct ?? ''}"></td><td><input inputmode="decimal" value="${p.base_eur_month ?? ''}"></td><td><button class="btn g">✕</button></td></tr>`;
   const cr = (c = {}) => `<tr data-id="${c.id || ''}"><td><input value="${esc(c.name || '')}"></td><td><input value="${esc(c.measurement || '')}"></td><td><input value="${esc(c.field || '')}"></td><td><input type="color" value="${esc(c.color || '#f59e0b')}"></td><td><button class="btn g">✕</button></td></tr>`;
@@ -233,6 +234,12 @@ async function viewAdmin() {
       $('#pt').innerHTML = '<tr><th>Gültig ab</th><th>Bezug ct/kWh</th><th>Grundpreis €/Monat</th><th></th></tr>' + saved.map(pr).join(''); $('#net').checked = false; flash($('#mP'), 'Gespeichert');
     } catch (x) { flash($('#mP'), x.message); }
     if (id === 'saveS') try { const iv = $('#inv').value.trim(); await api('/settings', { method: 'PUT', body: { feed_ct: dec($('#feed').value), invest_eur: iv === '' ? null : dec(iv) } }); flash($('#mS'), 'Gespeichert'); } catch (x) { flash($('#mS'), x.message); }
+    if (id === 'disc') try {
+      const found = await api('/discover'), have = new Set([...$('#ct').querySelectorAll('tr')].slice(1).map(tr => tr.querySelectorAll('input')[1].value));
+      const fresh = found.filter(f => !have.has(f.measurement));
+      fresh.forEach((f, i) => $('#ct').insertAdjacentHTML('beforeend', cr({ name: f.name, measurement: f.measurement, field: 'power', color: CCOL[(have.size + i) % CCOL.length] })));
+      flash($('#mC'), fresh.length ? `${fresh.length} neue Steckdose(n) hinzugefügt, bitte prüfen und speichern` : `Nichts Neues gefunden (${found.length} Steckdosen in der Datenquelle, alle schon angelegt)`);
+    } catch (x) { flash($('#mC'), x.message); }
     if (id === 'saveC') try { const trs = [...$('#ct').querySelectorAll('tr')].slice(1); await api('/consumers', { method: 'PUT', body: trs.map(tr => { const [n, m, f, c] = [...tr.querySelectorAll('input')].map(i => i.value); return { id: tr.dataset.id ? +tr.dataset.id : undefined, name: n, measurement: m, field: f, color: c }; }) }); flash($('#mC'), 'Gespeichert'); } catch (x) { flash($('#mC'), x.message); }
     if (id === 'chk') { $('#sch').textContent = 'Prüfe …'; try { const s = await api('/schema'); $('#sch').textContent = 'Erwartet: ' + s.expected.join(', ') + '\n\nGefunden:\n' + Object.entries(s.found).map(([m, f]) => m + ': ' + f.join(', ')).join('\n'); } catch (x) { $('#sch').textContent = x.message; } }
   };

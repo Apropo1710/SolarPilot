@@ -13,7 +13,7 @@ const PUB = join(fileURLToPath(new URL('.', import.meta.url)), '..', 'public');
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.svg': 'image/svg+xml' };
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
-export function createApp(cfg, { fetchHours = influx.hourly, fetchLast = influx.last, fetchSchema = influx.schema } = {}) {
+export function createApp(cfg, { fetchHours = influx.hourly, fetchLast = influx.last, fetchSchema = influx.schema, fetchPlugs = influx.discoverPlugs } = {}) {
   const db = openDb(cfg.dataDir);
   let secret = cfg.sessionSecret || getSetting(db, 'session_secret');
   if (!secret) { secret = newSecret(); setSetting(db, 'session_secret', secret); }
@@ -108,6 +108,7 @@ export function createApp(cfg, { fetchHours = influx.hourly, fetchLast = influx.
       if (!DATE.test(date)) return send(res, 400, { error: 'Datum ungültig' });
       return send(res, 200, await rangeData(range, date));
     }
+    if (p === '/api/discover' && m === 'GET') return admin ? send(res, 200, await fetchPlugs(ic)) : send(res, 401, { error: 'Login nötig' });
     if (p === '/api/records' && m === 'GET') return send(res, 200, await records());
     if (p === '/api/settings' && m === 'GET') return send(res, 200, settings());
     if (p === '/api/settings' && m === 'PUT') {
