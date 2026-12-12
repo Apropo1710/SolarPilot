@@ -1,43 +1,56 @@
-# Status
+# Status SolarPilot (Übergabe, Stand 12.12.2026 mittags)
 
-Stand: 12.12.2026. Version 0.2 gebaut, läuft auf der NAS (Watchtower aktualisiert automatisch).
+Eigene Web-App als SOLECTRUS-Ersatz ohne Abo. Läuft beim Nutzer (Andreas) auf der Synology DS218+ (192.168.178.27:8090), Daten aus der InfluxDB der SOLECTRUS-Installation. Alles funktioniert nach einem schweren Zwischenfall am 12.12. (siehe Lehren).
 
-## Entschieden
-- Node.js ohne Abhängigkeiten (eingebautes SQLite), ein Container, Frontend ohne Build, eigene SVG-Liniendiagramme.
-- Login mit Admin-Passwort aus `ADMIN_PASSWORD`. Ansicht öffentlich für alle im Netz (Wunsch des Nutzers), Einstellungen nur mit Admin-Login. `PUBLIC_VIEW=0` verlangt Login auch für die Ansicht.
-- Preise: beliebig viele Zeiträume "gültig ab" (Bezug, Grundpreis, Einspeisung), jede Stunde mit dem damals gültigen Preis.
-- Verbraucher frei anlegbar (Measurement, Feld, Farbe, Leistung in W; Klima = `custom_01.power`, `custom_02.power`). "Rest vom Haus" automatisch.
-- Netzanteil je Stunde = Bezug / Hausverbrauch, anteilig auf Verbraucher verteilt.
-- Keine falschen Werte: fehlt der Preis, werden keine Kosten gezeigt, sondern ein Hinweis.
+## Aufbau
+- Node.js 22+ ohne Abhängigkeiten (`node:sqlite`, `fetch`), Dateien: `src/server.js` (HTTP, API, Login), `src/calc.js` (Zeiträume, Preise, Kosten, rein), `src/influx.js` (Flux, gestreamtes CSV), `src/db.js` (SQLite: Preise, Verbraucher, Einstellungen), `src/auth.js`, `src/config.js`.
+- Frontend ohne Build in `public/` (`app.js`, `style.css`, `index.html`, `sw.js`, Manifest). Eigene SVG-Liniendiagramme in echter Pixelbreite.
+- Tests: `npm test` (14 Node-Tests). CI auf GitHub: Tests, dann Image `ghcr.io/apropo1710/solarpilot:latest` (öffentlich) bei jedem Push auf `main`.
+- `iobroker/shelly-to-influx.js`: ioBroker-Skript, schreibt alle Shelly-Steckdosen in die InfluxDB (läuft beim Nutzer, 9 von 11 online, 2 nur im Sommer).
 
-## Offen / zu prüfen am Gerät
-- Messreihen verifiziert über "Datenquelle prüfen" (12.12.): Measurement je Größe (`inverter`, `house`, `grid`, `battery`, `custom_01/02`), Feld `power` bzw. `import_power` usw. Anpassbar über `INFLUX_SERIES`.
-- Klima-Werte: wie genau (Stundenwert als W oder Zähler?) steht noch nicht fest.
-- Live-Aktualisierung per Abfrage alle 10 s (kein Server-Push).
-- PWA-Installation braucht HTTPS (Service Worker). Über http://NAS-IP läuft die Seite nur als Webseite. Lösung: DSM-Reverse-Proxy mit Zertifikat.
-- Shelly-Steckdosen: ioBroker-Skript nötig, das sie in die InfluxDB schreibt.
+## Funktionen (Version 0.2)
+Übersicht (Live-Kacheln, Energiefluss, Tag/Woche/Monat/Jahr/Gesamt, Umschalter Leistung/Energie und Kosten, Autarkie, Eigenverbrauch), Verbraucher (Kosten je Verbraucher, Rest vom Haus), Finanzen (Nutzen, Amortisation mit Anschaffungskosten), Vergleich (Jahre als Linien, Rekorde), Einstellungen (Preise brutto mit Netto-Umschalter, Einspeisevergütung als Einzelwert, Anschaffungskosten, Verbraucher inkl. "Aus Datenquelle übernehmen", "Datenquelle prüfen", Abmelden oben). Ansicht öffentlich im Netz, nur Einstellungen mit Admin-Login (`ADMIN_PASSWORD`, `PUBLIC_VIEW=0` sperrt auch die Ansicht).
 
-## Nächste Schritte
-Trends, Klimageräte-Werte am Gerät prüfen, Shelly-Verbraucher, Strompreisbremse.
+## Datenquelle (InfluxDB 2.7, Org/Bucket `solectrus`, Token nur als Umgebungsvariable)
+Je Größe ein eigenes Measurement, Leistung in Watt: `inverter.power`, `house.power`, `grid.import_power`, `grid.export_power`, `battery.charging_power`, `battery.discharging_power`, `battery.soc`, Klima `custom_01.power` (Büro), `custom_02.power` (Schlafzimmer). Zusätzlich vorhanden, ungenutzt: `inverter_1..3.power`, `grid.export_limit`, `system.status`, `case.temperature`.
+- Klima-Skript `Solectrus_Klimaverbrauch` (beim Nutzer in ioBroker): schreibt Stunden-Durchschnittsleistung als 5-Minuten-Punkte, nur abgeschlossene Stunden.
+- Shelly: Measurement `shelly_<Geräte-ID>_Relay0`, Felder `power` (W) und `name` (Anzeigename), jede Minute. Übernahme in SolarPilot über "Aus Datenquelle übernehmen" (Flux-Erkennung nur mit Fake-Daten getestet, nicht gegen die echte InfluxDB).
+- Anpassbar über `INFLUX_SERIES` (JSON, "Measurement.Feld").
 
-## Version 0.2 (12.12.)
-- Diagramme in echter Pixelbreite mit Einheit, umschaltbar Leistung/Energie und Kosten (Übersicht, Verbraucher).
-- Finanzen (Nutzen, Amortisation mit Anschaffungskosten), Vergleich (Jahre als Linien), Rekorde, Autarkie und Eigenverbrauch.
-- Einspeisevergütung als Einzelwert, Preise brutto mit Netto-Umschalter, Hinweis "Gespeichert" verschwindet, ETag für Dateien, Abmelden oben.
+## Preise (brutto, vom Nutzer eingetragen nach Rechnungen, Stand der Beratung)
+30.04.2022: 28,72 ct / 7,59 €/Monat (eprimo, inkl. Stromsteuer); 01.07.2022: 24,29 / 7,59; 01.12.2022: 54,03 / 34,45; 01.10.2024: 33,53 / 12,05 (Yello, Stromsteuer vermutlich enthalten). Einspeisevergütung 6,5 ct. Lücke 15.04.2023 bis 30.09.2024 wird mit 54,03 weitergerechnet (Wunsch des Nutzers). Vor 30.04.2022 keine Kosten.
 
-## Shelly-Steckdosen (12.12.)
-- `iobroker/shelly-to-influx.js`: schreibt jede Minute alle `shelly.0.*.Relay*.Power` als Measurement `shelly_<Geräte-ID>` (Feld `power` in W, Feld `name`). Läuft beim Nutzer (9 von 11 Steckdosen online, 2 nur im Sommer).
-- Einstellungen → Verbraucher → "Aus Datenquelle übernehmen" legt gefundene Steckdosen an (Erkennung über Measurement `shelly_*`, Feld `name`, letztes Jahr). Flux-Abfrage nur mit Fake-Daten getestet, nicht gegen die echte InfluxDB.
+## Deployment (DSM Container Manager, Projekt `solarpilot`, Pfad `/volume1/docker/solarpilot`)
+Ordner `/volume1/docker/solarpilot/data` muss VORHER existieren (DSM legt ihn nicht an). Compose als einzeiliges JSON, Token und Passwort nur dort:
+```
+{"services":{"solarpilot":{"image":"ghcr.io/apropo1710/solarpilot:latest","container_name":"solarpilot","restart":"unless-stopped","mem_limit":"512m","ports":["8090:8080"],"volumes":["/volume1/docker/solarpilot/data:/data"],"environment":{"INFLUX_TOKEN":"HIER_TOKEN","ADMIN_PASSWORD":"HIER_PASSWORT"}},"watchtower":{"image":"nickfedor/watchtower:latest","container_name":"solarpilot-watchtower","restart":"unless-stopped","mem_limit":"64m","command":["solarpilot"],"volumes":["/var/run/docker.sock:/var/run/docker.sock"],"environment":{"WATCHTOWER_POLL_INTERVAL":"120","WATCHTOWER_CLEANUP":"true"}}}}
+```
+Watchtower prüft alle 2 Minuten und aktualisiert automatisch (Nutzer verlangt automatische Updates). Backup = Datei `data/solarpilot.db`. PWA-Installation braucht HTTPS (DSM-Reverse-Proxy), über http nur normale Webseite.
 
-- Absturz behoben (12.12.): je Stunde wurde ein neuer Intl-Datumsformatierer angelegt (nativer Speicher), bei "Gesamt" über 5 Jahre mehrere GB -> Container stürzte ab. Jetzt zwischengespeichert, InfluxDB-Antworten werden gestreamt, Heap auf 384 MB begrenzt, kein Vorwärmen mehr. Gemessen mit 5 Jahren Fake-Daten: ca. 140 MB Spitze statt über 600 MB bei 1 Jahr.
-- Fehler behoben (12.12.): beim schnellen Wechseln der Reiter schrieb eine noch ladende Ansicht ihre Fehlermeldung in die neue. Lange Auswertungen (Gesamt) werden 10 Minuten gecacht und nur einmal gleichzeitig berechnet.
+## Lehren vom 12.12. (unbedingt beachten)
+- **Speicher:** Die DS218+ hat 2 GB für alles. Ein Fehler von mir (je Stunde ein neuer `Intl.DateTimeFormat`) fraß bei "Gesamt" mehrere GB, der Container und andere Projekte stürzten ab. Jetzt: Formatter gecacht, InfluxDB-Antworten gestreamt, Heap 384 MB, Docker `mem_limit`. Vor jedem Push, der viele Daten lädt: 5 Jahre 5-Minuten-Werte, ca. 20 Messreihen, `node --max-old-space-size=128` testen (Fake-InfluxDB-Server lokal bauen, nicht im Repo; Messwerte nach Fix ca. 190 MB Spitze, "Gesamt" ca. 3,5 s).
+- **Watchtower und DSM:** Beim Tausch benennt Docker Container um (`…-replacement-<id>`). Die Container-Manager-Oberfläche zeigt dann falsche Namen und Fehler "Container undefined", Stopp/Bereinigen/Löschen gehen nicht. Docker selbst ist in Ordnung (`docker ps -a`). Nicht gleichzeitig Projekt von Hand neu erstellen und Watchtower arbeiten lassen. Nach Pushes dem Nutzer Zeit lassen, nicht während seiner Tests pushen.
+- **Aufräumen ohne Oberfläche:** DSM Aufgabenplaner, Benutzerdefiniertes Script, Benutzer root, volle Pfade nötig: `/usr/local/bin/docker rm -f <name> > /volume1/docker/solarpilot/aufraeumen.txt 2>&1`, Ausgabe als Datei lesen (E-Mail-Benachrichtigung ist nicht eingerichtet).
+- Doku-Pushes mit `[skip ci]` in der Commit-Nachricht, sonst baut CI ein neues Image und Watchtower tauscht den Container.
+- Bind-Mount-Ordner vorher anlegen; Container läuft als root (Schreibrechte auf NAS-Ordner).
+- Browser-Cache: Dateien werden mit ETag ausgeliefert; Strg+F5 nach Updates, falls alt.
+- Stale Async-Updates: Ansichten prüfen nach jedem `await` den `gen`-Zähler.
 
-## Sammelliste (Kleinigkeiten, gebündelt umsetzen)
-- Passwort im Admin änderbar (aktuell nur über Umgebungsvariable)
+## Offene Fragen
+- Strompreisbremse (Entlastungsbetrag März/April 2023 auf der eprimo-Rechnung) nicht abgebildet, Nutzer entscheidet.
+- Anschaffungskosten der Anlage noch nicht eingetragen (für Amortisation).
+- Shelly-Übernahme per Knopf noch nicht vom Nutzer ausprobiert.
+- Yello: ist die Stromsteuer im Verbrauchspreis enthalten? (Annahme ja)
+- Wie lange "Gesamt" auf der echten NAS lädt, ungemessen.
+- Klimageräte-Kurven auf Plausibilität prüfen lassen.
+
+## Sammelliste (gebündelt umsetzen, nicht einzeln pushen)
+- Passwort im Admin änderbar (aktuell nur Umgebungsvariable)
 - Zähler-Verbraucher (kWh statt W)
-- Strompreisbremse/Entlastungsbetrag 2023 abbilden (optional)
+- CI: Image nur bauen, wenn sich Code ändert (`paths-ignore: ['**.md']`)
+- Selbst-Update als Ersatz für Watchtower prüfen (Image fix, App-Dateien im Volume, Updater holt Releases), nur falls Watchtower wieder Probleme macht; erst planen und vorlegen
+- Strompreisbremse optional
+- Live per Server-Push statt Abfrage alle 10 s (optional)
 
-## Getestet
-- CI: 13 Node-Tests (Zeitzonen, Preise, Kosten, Login, Einstellungen, ETag, API) lokal grün; GitHub-Lauf nach Push prüfen.
-- Browser-Test (Headless Chrome, erfundene InfluxDB-Daten): Übersicht, Kosten-Modus, Finanzen, Vergleich, Einstellungen gerendert. Zahlen dort sind nicht echt.
-- Gerätetest (Nutzer, 12.12.): Version 0.1 läuft auf der NAS mit echten Daten (Übersicht, Verbraucher, Preise eingetragen). Version 0.2 noch nicht auf dem Gerät gesehen.
+## Regeln des Nutzers
+Eine Statusdatei, keine Altlasten, direkt auf `main`, Claude pusht selbst, keine Tokens in Git, nichts als getestet ausgeben, was nicht verifiziert ist (CI vs. Gerätetest trennen), Kleinigkeiten sammeln statt einzeln pushen, größere Umbauten erst kurz planen und vorlegen, kurze Zwischenmeldungen bei längerer Arbeit, keine Abos, HomePilot und KlimaPilot getrennt halten (HomePilot nur lesen).
