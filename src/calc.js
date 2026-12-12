@@ -1,11 +1,20 @@
 // Reine Rechenfunktionen: Zeiträume, Preise, Kosten. Keine I/O, gut testbar.
 const pad = n => String(n).padStart(2, '0');
 
+// Intl-Formatter sind teuer (nativer Speicher): je Zeitzone nur einmal anlegen.
+const fmtCache = new Map();
+const fmt = (kind, tz) => {
+  const k = kind + tz;
+  if (!fmtCache.has(k)) fmtCache.set(k, kind === 'd'
+    ? new Intl.DateTimeFormat('sv-SE', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' })
+    : new Intl.DateTimeFormat('en-US', { timeZone: tz, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' }));
+  return fmtCache.get(k);
+};
 export function localDate(ms, tz) {
-  return new Intl.DateTimeFormat('sv-SE', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' }).format(ms);
+  return fmt('d', tz).format(ms);
 }
 function offsetMs(ms, tz) {
-  const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: tz, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' }).formatToParts(ms).map(x => [x.type, x.value]));
+  const p = Object.fromEntries(fmt('o', tz).formatToParts(ms).map(x => [x.type, x.value]));
   return Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second) - Math.floor(ms / 1000) * 1000;
 }
 // Lokaler Mitternacht von "YYYY-MM-DD" als UTC-Millisekunden.

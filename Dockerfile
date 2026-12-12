@@ -8,4 +8,4 @@ COPY public ./public
 VOLUME /data
 EXPOSE 8080
 HEALTHCHECK --interval=60s --timeout=5s CMD wget -qO- http://127.0.0.1:8080/api/me >/dev/null || exit 1
-CMD ["node", "--disable-warning=ExperimentalWarning", "src/server.js"]
+CMD ["node", "--max-old-space-size=384", "--disable-warning=ExperimentalWarning", "src/server.js"]

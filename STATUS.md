@@ -29,7 +29,8 @@ Trends, Klimageräte-Werte am Gerät prüfen, Shelly-Verbraucher, Strompreisbrem
 - `iobroker/shelly-to-influx.js`: schreibt jede Minute alle `shelly.0.*.Relay*.Power` als Measurement `shelly_<Geräte-ID>` (Feld `power` in W, Feld `name`). Läuft beim Nutzer (9 von 11 Steckdosen online, 2 nur im Sommer).
 - Einstellungen → Verbraucher → "Aus Datenquelle übernehmen" legt gefundene Steckdosen an (Erkennung über Measurement `shelly_*`, Feld `name`, letztes Jahr). Flux-Abfrage nur mit Fake-Daten getestet, nicht gegen die echte InfluxDB.
 
-- Fehler behoben (12.12.): beim schnellen Wechseln der Reiter schrieb eine noch ladende Ansicht ihre Fehlermeldung in die neue. Lange Auswertungen (Gesamt) werden gecacht, vorgewärmt und nur einmal gleichzeitig berechnet.
+- Absturz behoben (12.12.): je Stunde wurde ein neuer Intl-Datumsformatierer angelegt (nativer Speicher), bei "Gesamt" über 5 Jahre mehrere GB -> Container stürzte ab. Jetzt zwischengespeichert, InfluxDB-Antworten werden gestreamt, Heap auf 384 MB begrenzt, kein Vorwärmen mehr. Gemessen mit 5 Jahren Fake-Daten: ca. 140 MB Spitze statt über 600 MB bei 1 Jahr.
+- Fehler behoben (12.12.): beim schnellen Wechseln der Reiter schrieb eine noch ladende Ansicht ihre Fehlermeldung in die neue. Lange Auswertungen (Gesamt) werden 10 Minuten gecacht und nur einmal gleichzeitig berechnet.
 
 ## Sammelliste (Kleinigkeiten, gebündelt umsetzen)
 - Passwort im Admin änderbar (aktuell nur über Umgebungsvariable)
