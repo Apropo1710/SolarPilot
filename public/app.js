@@ -55,7 +55,7 @@ function lineChart(el, o) {
     el._win = a === 0 && b === N - 1 ? null : { a, b };
     const zoomed = !!el._win, labels = o.labels.slice(a, b + 1), unit = o.unit, n = labels.length;
     const series = o.series.filter(x => !hidden.has(x.name)).map(x => ({ ...x, values: x.values.slice(a, b + 1) }));
-    const W = Math.max(280, el.clientWidth || 600), h = W < 520 ? 230 : 270, T = 24, B = 28, R = 26;
+    const W = Math.max(280, el.clientWidth || 600), h = W < 520 ? 230 : W < 1100 ? 270 : 340, T = 24, B = 28, R = 26;
     const all = series.flatMap(s => s.values).filter(v => v != null);
     const max = niceMax(Math.max(0.0001, ...all)); let dec = 0; while (dec < 4 && Math.abs(Number((max / 4).toFixed(dec)) - max / 4) > 1e-9) dec++;
     const L = 16 + num(max, dec).length * 7.5;
@@ -209,7 +209,7 @@ function flow({ pv, house, bat, net, soc }) {
   const k = v => v == null ? '–' : num(Math.abs(v), 2) + ' kW';
   return `<svg viewBox="0 0 480 250"><g fill="none" stroke-width="3" stroke-linecap="round">
     ${p('M240 83V125', '#fbbf24', on(pv), false, 2)}${p('M240 125H80V167', '#60a5fa', on(house), false, 2.5)}
-    ${p('M240 125V167', '#34d399', on(bat), bat < 0, 3)}${p('M240 125H400V167', net > 0 ? '#f87171' : '#a78bfa', on(net), net < 0, 3)}</g>
+    ${p('M240 125V167', '#34d399', on(bat), bat < 0, 3)}${p('M240 125H400V167', net > 0 ? '#f87171' : '#a78bfa', on(net), net > 0, 3)}</g>
     ${node(240, 45, '#fbbf24', 'PV', k(pv))}${node(80, 205, '#60a5fa', 'Haus', k(house))}${node(240, 205, '#34d399', soc == null ? 'Akku' : 'Akku ' + num(soc, 0) + ' %', k(bat))}${node(400, 205, net > 0 ? '#f87171' : '#a78bfa', 'Netz', k(net))}</svg>`;
 }
 
@@ -231,7 +231,6 @@ function viewConsumers() {
       <tr><td><b>Haus gesamt</b></td><td class="n"><b>${num(t.house)}</b></td><td></td><td class="n"><b>${eur(t.cost?.gridCost)}</b></td></tr></table>`;
     let m = building(r) + '<div class="muted">Netzkosten je Verbraucher: Der Netzanteil jeder Stunde (Bezug geteilt durch Hausverbrauch) wird anteilig verteilt, bewertet mit dem damals gültigen Preis. Grundpreis ist nicht enthalten.</div>';
     if (t.unpricedHours) m += `<div class="warn">Für ${t.unpricedHours} Stunden fehlt ein gültiger Preis, dort sind keine Kosten berechnet.</div>`;
-    if (t.restNegativeHours) m += `<div class="warn">In ${t.restNegativeHours} Stunden sind die Verbraucher zusammen größer als der Hausverbrauch (Messungenauigkeit). „Rest“ wurde dort auf 0 gesetzt.</div>`;
     $('#msg').innerHTML = m;
   }, e => { $('#tb').innerHTML = `<div class="err">${esc(e.message)}</div>`; });
 }
@@ -343,3 +342,10 @@ addEventListener('hashchange', route);
 me = await fetch('/api/me').then(r => r.json()).catch(() => ({ admin: false, loginRequired: true }));
 route();
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js');
+
+// Vollbild-Knopf: nur wo der Browser es erlaubt (iPhone-Safari nicht).
+if (document.documentElement.requestFullscreen) {
+  const fs = document.createElement('button'); fs.id = 'fs'; fs.title = 'Vollbild an/aus'; fs.textContent = '⛶';
+  fs.onclick = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen().catch(() => {});
+  document.querySelector('header').appendChild(fs);
+}

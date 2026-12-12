@@ -4,7 +4,7 @@ header{display:flex;align-items:center;gap:12px;padding:12px 16px;padding-top:ma
 h1{font-size:18px;margin:0;flex:1}h1 span{color:var(--pv)}
 nav{display:flex;gap:4px;flex-wrap:wrap}nav a,.seg button{color:var(--m);padding:8px 12px;border-radius:8px;text-decoration:none;background:none;border:0;font:inherit;cursor:pointer}
 nav a.on,.seg button.on{background:var(--card);color:var(--t)}
-main{max-width:1000px;margin:0 auto;padding:16px;display:grid;gap:14px}
+main{max-width:1800px;margin:0 auto;padding:16px 24px;display:grid;gap:14px}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
 .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px}
 .k{color:var(--m);font-size:12px;text-transform:uppercase;letter-spacing:.05em}.v{font-size:26px;font-weight:600;margin-top:4px}.v small{font-size:13px;color:var(--m);font-weight:400}
@@ -26,3 +26,4 @@ input[type=color]{padding:2px;height:34px;min-width:50px;width:56px}
 svg.pan{cursor:grab;touch-action:pan-y}.zb{position:relative;height:14px;background:var(--bg);border-radius:7px;margin:4px 0 2px;cursor:pointer;touch-action:none}.zth{position:absolute;top:0;bottom:0;background:var(--line);border-radius:7px;cursor:grab;min-width:14px}.zth:hover{background:#34406a}
 .dr{display:flex;align-items:center;gap:6px}.dr input{width:auto;padding:4px 6px}
 #ch{user-select:none;-webkit-user-select:none}
+#fs{background:none;border:1px solid var(--line);color:var(--m);border-radius:8px;width:34px;height:34px;font-size:17px;cursor:pointer}#fs:hover{color:var(--t)}

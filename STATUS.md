@@ -1,4 +1,4 @@
-# Status SolarPilot (Übergabe, Stand 12.12.2026 nachmittags, Version 0.3)
+# Status SolarPilot (Übergabe, Stand 12.12.2026 nachmittags, Version 0.3.1)
 
 Eigene Web-App als SOLECTRUS-Ersatz ohne Abo. Läuft beim Nutzer (Andreas) auf der Synology DS218+ (192.168.178.27:8090), Daten aus der InfluxDB der SOLECTRUS-Installation. Alles funktioniert nach einem schweren Zwischenfall am 12.12. (siehe Lehren).
 
@@ -15,8 +15,8 @@ Eigene Web-App als SOLECTRUS-Ersatz ohne Abo. Läuft beim Nutzer (Andreas) auf d
 - Browser merkt sich die letzten 40 Antworten (`localStorage`) und zeigt sie sofort, frische Daten ersetzen sie. Während des Aufbaus Hinweis mit Prozent, Ansicht lädt alle 15 s nach.
 - Messung lokal (Fake-InfluxDB, 5 Jahre, 20 Messreihen, `--max-old-space-size=128`): Aufbau ca. 95 s, RSS-Spitze 127 MB (vorher 190 MB), DB-Datei 22 MB, Gesamt kalt ca. 0,35 s, danach 15–20 ms, Tag ca. 10 ms, Event-Loop-Verzögerung max. 10 ms. Auf der NAS ungemessen (CPU langsamer, Aufbau abhängig von der InfluxDB).
 
-## Funktionen (Version 0.3)
-Übersicht (Live-Kacheln, Energiefluss, Tag/Woche/Monat/Jahr/Gesamt/eigener Zeitraum (von–bis, Auflösung automatisch: bis 3 Tage Stunden, bis 120 Tage Tage, sonst Monate), Umschalter Leistung/Energie und Kosten, Autarkie, Eigenverbrauch), Verbraucher (Kosten je Verbraucher, Rest vom Haus), Finanzen (Nutzen, Amortisation mit Anschaffungskosten), Vergleich (Jahre als Linien, Rekorde), Diagramme: Legende antippen blendet Linien aus (gespeichert im Browser, gilt für alle Diagramme), Zoom mit ＋/−/Alles, Verschieben durch Ziehen oder Laufleiste. Einstellungen (Preise brutto mit Netto-Umschalter, Einspeisevergütung als Einzelwert, Anschaffungskosten, Verbraucher inkl. Knopf "Shelly-Steckdosen automatisch hinzufügen" mit Hilfetext, "Datenquelle prüfen", Abmelden oben). Ansicht öffentlich im Netz, nur Einstellungen mit Admin-Login (`ADMIN_PASSWORD`, `PUBLIC_VIEW=0` sperrt auch die Ansicht).
+## Funktionen (Version 0.3.1)
+Übersicht (Live-Kacheln, Energiefluss, Tag/Woche/Monat/Jahr/Gesamt/eigener Zeitraum (von–bis, Auflösung automatisch: bis 3 Tage Stunden, bis 120 Tage Tage, sonst Monate), Umschalter Leistung/Energie und Kosten, Autarkie, Eigenverbrauch), Verbraucher (Kosten je Verbraucher, Rest vom Haus), Finanzen (Nutzen, Amortisation mit Anschaffungskosten), Vergleich (Jahre als Linien, Rekorde), Layout nutzt bis 1800 px Breite (nur Breite, Schrift gleich; Diagramm ab 1100 px höher), Vollbild-Knopf oben rechts (nur wo der Browser es kann). Hinweis zu "Rest auf 0" entfernt (verwirrte den Nutzer). Energiefluss: Netz-Linie läuft jetzt richtig (Bezug vom Netz zum Haus). Diagramme: Legende antippen blendet Linien aus (gespeichert im Browser, gilt für alle Diagramme), Zoom mit ＋/−/Alles, Verschieben durch Ziehen oder Laufleiste. Einstellungen (Preise brutto mit Netto-Umschalter, Einspeisevergütung als Einzelwert, Anschaffungskosten, Verbraucher inkl. Knopf "Shelly-Steckdosen automatisch hinzufügen" mit Hilfetext, "Datenquelle prüfen", Abmelden oben). Ansicht öffentlich im Netz, nur Einstellungen mit Admin-Login (`ADMIN_PASSWORD`, `PUBLIC_VIEW=0` sperrt auch die Ansicht).
 
 ## Datenquelle (InfluxDB 2.7, Org/Bucket `solectrus`, Token nur als Umgebungsvariable)
 Je Größe ein eigenes Measurement, Leistung in Watt: `inverter.power`, `house.power`, `grid.import_power`, `grid.export_power`, `battery.charging_power`, `battery.discharging_power`, `battery.soc`, Klima `custom_01.power` (Büro), `custom_02.power` (Schlafzimmer). Zusätzlich vorhanden, ungenutzt: `inverter_1..3.power`, `grid.export_limit`, `system.status`, `case.temperature`.
@@ -52,10 +52,6 @@ Watchtower prüft alle 2 Minuten und aktualisiert automatisch (Nutzer verlangt a
 - Klimageräte-Kurven auf Plausibilität prüfen lassen.
 
 ## Sammelliste (gebündelt umsetzen, nicht einzeln pushen)
-- Layout nutzt volle Bildschirmbreite statt `main{max-width:1000px}` (public/style.css). Nur die Breite wächst: Schriftgröße, Kachelgröße und Abstände bleiben wie jetzt (Nutzer 12.12.: gefällt ihm). Mehr Kacheln nebeneinander statt größere, Diagramm breiter, Energiefluss bleibt begrenzt (`#flow svg{max-width:520px}`).
-- Energiefluss: Laufrichtung der Netz-Linie vertauscht (public/app.js, `flow()`: Pfad Netz hat `rev = net < 0`, muss `net > 0` sein: Bezug läuft vom Netz zum Haus-Knoten, Einspeisung zum Netz). Andere Linien geprüft, stimmen.
-- Vollbild-Knopf an/aus (Fullscreen API), damit Browserleiste verschwindet; auf Geräten ohne Unterstützung (iPhone-Safari) Knopf ausblenden. Läuft über http, kein HTTPS geplant (Nutzer 12.12.)
-- Hinweis „Verbraucher zusammen größer als Hausverbrauch … Rest auf 0 gesetzt“ ganz entfernen (Nutzer 12.12.: verwirrt nur; Rest bleibt still auf 0 begrenzt)
 - Passwort im Admin änderbar (aktuell nur Umgebungsvariable)
 - Zähler-Verbraucher (kWh statt W)
 - CI: Image nur bauen, wenn sich Code ändert (`paths-ignore: ['**.md']`)
