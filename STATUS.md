@@ -23,6 +23,7 @@ Preisauswertung Amortisation, Jahresvergleiche, Rekorde, Trends.
 ## Sammelliste (Kleinigkeiten, gebündelt umsetzen)
 - Passwort im Admin änderbar (aktuell nur über Umgebungsvariable)
 - Zähler-Verbraucher (kWh statt W)
+- Diagramme in echter Pixelbreite zeichnen (viewBox = Containerbreite), damit Schrift überall gleich groß ist; Linien-Tooltip und Achsenbeschriftung dabei prüfen
 - Statische Dateien mit ETag oder Versionsnummer ausliefern, damit Browser nach Updates nicht alte app.js zeigen
 - Abmelden-Button zusätzlich oben neben den Reitern (offen, Nutzer fragen)
 
