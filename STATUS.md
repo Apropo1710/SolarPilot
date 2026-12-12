@@ -52,6 +52,7 @@ Watchtower prüft alle 2 Minuten und aktualisiert automatisch (Nutzer verlangt a
 - Klimageräte-Kurven auf Plausibilität prüfen lassen.
 
 ## Sammelliste (gebündelt umsetzen, nicht einzeln pushen)
+- Hinweis „Verbraucher zusammen größer als Hausverbrauch … Rest auf 0 gesetzt“ ganz entfernen (Nutzer 12.12.: verwirrt nur; Rest bleibt still auf 0 begrenzt)
 - Passwort im Admin änderbar (aktuell nur Umgebungsvariable)
 - Zähler-Verbraucher (kWh statt W)
 - CI: Image nur bauen, wenn sich Code ändert (`paths-ignore: ['**.md']`)
