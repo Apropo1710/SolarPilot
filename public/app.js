@@ -55,7 +55,7 @@ function lineChart(el, o) {
     el._win = a === 0 && b === N - 1 ? null : { a, b };
     const zoomed = !!el._win, labels = o.labels.slice(a, b + 1), unit = o.unit, n = labels.length;
     const series = o.series.filter(x => !hidden.has(x.name)).map(x => ({ ...x, values: x.values.slice(a, b + 1) }));
-    const W = Math.max(280, el.clientWidth || 600), h = W < 520 ? 230 : W < 1100 ? 270 : 340, T = 24, B = 28, R = 26;
+    const W = Math.max(280, el.clientWidth || 600), h = W < 520 ? 230 : 270, T = 24, B = 28, R = 26;
     const all = series.flatMap(s => s.values).filter(v => v != null);
     const max = niceMax(Math.max(0.0001, ...all)); let dec = 0; while (dec < 4 && Math.abs(Number((max / 4).toFixed(dec)) - max / 4) > 1e-9) dec++;
     const L = 16 + num(max, dec).length * 7.5;
