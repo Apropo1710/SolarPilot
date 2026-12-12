@@ -614,13 +614,22 @@ async function route() {
   clearTimers(); closeModal(); charts = []; gen++; main.onclick = null; main.onchange = null;
   const h = location.hash.slice(1);
   const ICON = { '': '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>', verbraucher: '<path d="M9 2v6M15 2v6M6 8h12v4a6 6 0 0 1-12 0zM12 18v4"/>', finanzen: '<circle cx="12" cy="12" r="9"/><path d="M15.5 8.5a4 4 0 1 0 0 7M7 10.5h6M7 13.5h6"/>', vergleich: '<path d="M3 3v18h18M7 15l4-5 3 3 5-7"/>', preise: '<path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/>', lo: '<path d="M9 21H5V3h4M16 17l5-5-5-5M21 12H9"/>' };
-  const ni = (k, v, extra = '') => `<a href="#${k === 'lo' ? '' : k}" class="${h === k ? 'on' : ''}"${extra}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ICON[k]}</svg><span>${v}</span></a>`;
-  $('#nav').innerHTML = [['', 'Übersicht'], ['verbraucher', 'Verbraucher'], ['finanzen', 'Finanzen'], ['vergleich', 'Vergleich'], ['preise', 'Einstellungen']].map(([k, v]) => ni(k, v)).join('') + (me.admin ? ni('lo', 'Abmelden', ' id="lo"') : '');
+  ICON.more = '<circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/>';
+  const ni = (k, v, cls = '') => `<a href="#${k === 'lo' ? '' : k}" class="${h === k ? 'on' : ''} ${cls}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ICON[k]}</svg><span>${v}</span></a>`;
+  const main5 = [['', 'Übersicht'], ['verbraucher', 'Verbraucher'], ['finanzen', 'Finanzen'], ['vergleich', 'Vergleich']];
+  // Am Handy: Einstellungen und Abmelden stecken im Menüpunkt „Mehr“, am PC stehen sie wie vorher in der Leiste.
+  $('#nav').innerHTML = main5.map(([k, v]) => ni(k, v)).join('') + ni('preise', 'Einstellungen', 'dm') + (me.admin ? ni('lo', 'Abmelden', 'dm lo') : '')
+    + `<a href="#" id="more" class="mm${h === 'preise' ? ' on' : ''}"><svg viewBox="0 0 24 24" fill="currentColor">${ICON.more}</svg><span>Mehr</span></a><div id="mmenu" hidden>${ni('preise', 'Einstellungen')}${me.admin ? ni('lo', 'Abmelden', 'lo') : ''}</div>`;
   if (me.setupNeeded) return viewSetup();
   if (!me.admin && me.loginRequired && h !== 'preise') return viewLogin();
   (views[h] || viewHome)();
 }
-$('#nav').addEventListener('click', async e => { if (e.target.closest('#lo')) { e.preventDefault(); await api('/logout', { method: 'POST' }); me.admin = false; location.hash = ''; route(); } });
+$('#nav').addEventListener('click', async e => {
+  if (e.target.closest('#more')) { e.preventDefault(); $('#mmenu').hidden = !$('#mmenu').hidden; return; }
+  if ($('#mmenu')) $('#mmenu').hidden = true;
+  if (e.target.closest('.lo')) { e.preventDefault(); await api('/logout', { method: 'POST' }); me.admin = false; location.hash = ''; route(); }
+});
+document.addEventListener('pointerdown', e => { const m = $('#mmenu'); if (m && !m.hidden && !e.target.closest('#nav')) m.hidden = true; });
 addEventListener('hashchange', route);
 // Scroll-Position je Ansicht merken (nur in diesem Tab) und nach dem Neuladen (F5) wiederherstellen, sobald die Seite hoch genug ist.
 const SCROLL = 'sp:scroll', scrollMap = () => { try { return JSON.parse(sessionStorage.getItem(SCROLL)) || {}; } catch { return {}; } };

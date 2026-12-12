@@ -67,3 +67,15 @@ nav a svg{display:none;width:22px;height:22px}nav a span{display:inline}
   #ct td.cn{display:flex!important;align-items:center;gap:8px}#ct td.cn .dot{display:inline-block;margin:0;flex:none}#ct td.cn input{flex:1}#ct td.cn .tg{display:inline-block;flex:none}#ct tr.open .tg{transform:rotate(180deg)}
 }
 #ct td.cn::before{display:none!important}
+
+nav a.mm,#mmenu{display:none}
+@media(max-width:600px){
+  nav a.dm{display:none}
+  nav a.mm{display:flex;flex:1;flex-direction:column;align-items:center;gap:2px;padding:6px 0;font-size:13px;min-width:0;color:var(--m);text-decoration:none;border-radius:8px}
+  nav a.mm.on{background:var(--card);color:var(--t)}
+  nav a{font-size:13px;gap:3px;padding:8px 0}nav a svg{width:28px;height:28px}
+  #mmenu{position:absolute;right:6px;top:100%;margin-top:4px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:6px;min-width:190px;box-shadow:0 8px 24px #000a;z-index:40}
+  #mmenu:not([hidden]){display:block}
+  #mmenu a{flex-direction:row;justify-content:flex-start;gap:12px;font-size:15px;padding:12px 14px}
+}
+@media(max-width:600px){#mmenu a svg{width:22px;height:22px}}

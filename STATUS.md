@@ -1,4 +1,4 @@
-# Status SolarPilot (Übergabe, Stand 12.12.2026 abends, Version 0.9.0)
+# Status SolarPilot (Übergabe, Stand 12.12.2026 abends, Version 0.9.1)
 
 Eigene Web-App als SOLECTRUS-Ersatz ohne Abo. Läuft beim Nutzer (Andreas) auf der Synology DS218+ (192.168.178.27:8090), Daten aus der InfluxDB der SOLECTRUS-Installation. Alles funktioniert nach einem schweren Zwischenfall am 12.12. (siehe Lehren).
 
@@ -28,7 +28,7 @@ Eigene Web-App als SOLECTRUS-Ersatz ohne Abo. Läuft beim Nutzer (Andreas) auf d
 ## Einstellungen, Menüleiste (seit 0.9.0)
 - Einstellungen in vier Reiter (Preise, Verbraucher, Datenquelle, Zugang; gewählter Reiter in `localStorage` `spTab`). Verbraucher am Handy als einzeilige Karten (Farbpunkt, Name, Pfeil), Details klappen auf (`tr.open`); am PC weiter Tabelle. Aktueller Wert je Verbraucher wurde NICHT eingebaut (Live-API liefert nur feste Größen).
 - Ein Token: Einstellungen → Datenquelle → Token (liest und schreibt). `PUT /api/connection` mit neuem Token löscht `iob_write_token`. Der getrennte Schreib-Token bleibt unter „Erweitert“ (Rückfall, falls der Token nur lesen darf; Skript nimmt `iob_write_token || influx_token`). Bestehender Schreib-Token läuft unverändert weiter.
-- Menüleiste (`nav`) bleibt am Handy beim Scrollen oben (`header{display:contents}` + sticky), mit SVG-Icons und kleiner Beschriftung; am PC Text wie vorher.
+- Menüleiste (`nav`) bleibt am Handy beim Scrollen oben (`header{display:contents}` + sticky), mit SVG-Icons und Beschriftung (0.9.1: größer, Einstellungen und Abmelden im Menüpunkt „Mehr“ mit Aufklappfenster `#mmenu`); am PC Text wie vorher.
 - Jahresvergleich: Wenn das laufende Jahr vorzeitig grün wird, ist das beste ganze Jahr nicht zusätzlich grün (`hl` in `yearTable`).
 
 ## ioBroker-Anbindung (seit 0.7.0)
