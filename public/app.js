@@ -1,4 +1,4 @@
-const $ = s => document.querySelector(s), main = $('#main'), tip = $('#tip');
+const $ = s => document.querySelector(s), main = $('#main');
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const num = (v, d = 1) => v == null ? '–' : v.toLocaleString('de-DE', { minimumFractionDigits: d, maximumFractionDigits: d });
 const eur = v => v == null ? '–' : v.toLocaleString('de-DE', { style: 'currency', currency: 'EUR' });
@@ -42,7 +42,7 @@ let charts = [], gen = 0;
 function niceMax(v) { if (v <= 0) return 1; const p = 10 ** Math.floor(Math.log10(v)), f = v / p; return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 4 ? 4 : f <= 8 ? 8 : 10) * p; }
 // Zoom und Verschieben: el._win = sichtbarer Ausschnitt (Index a bis b). Lupe +/−, Ziehen im Diagramm, Laufleiste darunter.
 function lineChart(el, o) {
-  if (!el._o || el._o.labels.length !== o.labels.length || el._o.labels[0] !== o.labels[0] || el._o.labels.at(-1) !== o.labels.at(-1)) el._win = null;
+  if (!el._o || el._o.labels.length !== o.labels.length || el._o.labels[0] !== o.labels[0] || el._o.labels.at(-1) !== o.labels.at(-1)) el._win = el._sel = null;
   el._o = o;
   let raf = 0;
   const redraw = () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; draw(); }); };
@@ -73,16 +73,27 @@ function lineChart(el, o) {
     }
     const tools = N > minWin ? `<div class="zt"><button data-z="in" title="Vergrößern">＋</button><button data-z="out" title="Verkleinern"${zoomed ? '' : ' disabled'}>−</button><button data-z="all" title="Alles zeigen"${zoomed ? '' : ' disabled'}>Alles</button></div>` : '';
     const bar = zoomed ? `<div class="zb"><div class="zth" style="left:${a / N * 100}%;width:${n / N * 100}%"></div></div>` : '';
-    el.innerHTML = `${tools}<svg viewBox="0 0 ${W} ${h}" width="${W}" height="${h}"${zoomed ? ' class="pan"' : ''}>${g}</svg>${bar}`;
+    el.innerHTML = `${tools}<svg viewBox="0 0 ${W} ${h}" width="${W}" height="${h}"${zoomed ? ' class="pan"' : ''}>${g}<g class="mk"></g></svg><div class="ci" hidden></div>${bar}`;
     const svg = el.querySelector('svg'), pw = W - L - R;
     const zoom = f => { const c = (a + b) / 2, half = Math.max(minWin, (b - a + 1) * f) / 2; el._win = f === 0 ? null : { a: c - half + 0.5, b: c + half - 0.5 }; draw(); };
     el.querySelectorAll('[data-z]').forEach(btn => btn.onclick = () => zoom({ in: 0.5, out: 2, all: 0 }[btn.dataset.z]));
+    // Infofenster: bleibt stehen, bis woanders getippt wird. Zeigt nur Reihen mit Wert ungleich 0, liegt oben auf der Seite
+    // gegenüber der Stelle, die angetippt wurde (so verdeckt der Finger es nicht).
+    const info = el.querySelector('.ci'), mk = svg.querySelector('.mk'), tr = el.querySelector('.zt');
+    const paint = () => {
+      const k = el._sel == null ? -1 : el._sel - a;
+      if (k < 0 || k >= n) { info.hidden = true; mk.innerHTML = ''; return; }
+      const rows = series.map(s => ({ s, v: s.values[k] })).filter(r => r.v != null && num(r.v, 2) !== num(0, 2) && num(r.v, 2) !== '-' + num(0, 2)).sort((p, q) => q.v - p.v);
+      info.innerHTML = `<b>${esc(labels[k])}</b>` + (rows.length ? rows.map(r => `<div><span class="dot" style="background:${r.s.color}"></span>${esc(r.s.name)}: <b>${num(r.v, 2)}</b> ${esc(unit)}</div>`).join('') : '<div class="muted">Keine Werte (alles 0)</div>');
+      info.hidden = false; const right = x(k) < W / 2;
+      info.style.left = right ? 'auto' : (L + 6) + 'px'; info.style.right = right ? R + 'px' : 'auto'; info.style.top = (tr ? 36 : 6) + 'px';
+      mk.innerHTML = `<line x1="${x(k)}" x2="${x(k)}" y1="${T}" y2="${h - B}" stroke="#8b95b3" stroke-dasharray="3 3"/>` + rows.map(r => `<circle cx="${x(k)}" cy="${y(r.v)}" r="4" fill="${r.s.color}" stroke="#0b1020"/>`).join('');
+    };
     const show = e => {
       const r = svg.getBoundingClientRect(), px = (e.clientX - r.left) * W / r.width;
-      const i = Math.max(0, Math.min(n - 1, Math.round((px - L) / pw * (n - 1))));
-      tip.textContent = labels[i] + '\n' + series.map(s => `${s.name}: ${s.values[i] == null ? '–' : num(s.values[i], 2)} ${unit}`).join('\n');
-      tip.style.display = 'block'; tip.style.left = Math.min(e.clientX + 12, innerWidth - 200) + 'px'; tip.style.top = Math.max(8, e.clientY - 60) + 'px';
+      el._sel = a + Math.max(0, Math.min(n - 1, Math.round((px - L) / pw * (n - 1)))); paint();
     };
+    paint();
     // Ziehen verschiebt den Ausschnitt (im Diagramm nach links/rechts, oder am Balken der Laufleiste).
     const dragger = (target, perPx) => {
       target.addEventListener('pointerdown', e => {
@@ -94,7 +105,7 @@ function lineChart(el, o) {
       });
     };
     svg.addEventListener('pointermove', show); svg.addEventListener('pointerdown', show);
-    svg.addEventListener('pointerleave', () => tip.style.display = 'none');
+    svg.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse') { el._sel = null; paint(); } });
     if (zoomed) {
       dragger(svg, () => -(n - 1) / (svg.getBoundingClientRect().width * pw / W));
       const th = el.querySelector('.zth'); dragger(th, () => N / el.querySelector('.zb').getBoundingClientRect().width);
@@ -103,6 +114,8 @@ function lineChart(el, o) {
   };
   el._draw = draw; if (!charts.includes(el)) charts.push(el); draw();
 }
+// Tippen außerhalb des Diagramms schließt dessen Infofenster.
+document.addEventListener('pointerdown', e => charts.forEach(el => { if (el.isConnected && el._sel != null && !el.contains(e.target)) { el._sel = null; el._draw(); } }));
 let rt; addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => charts.forEach(el => el.isConnected && el._draw()), 150); });
 // Legende zum Antippen: Linie aus- und einblenden. Gilt für alle Diagramme und bleibt im Browser gespeichert.
 const hidden = new Set((() => { try { return JSON.parse(localStorage.getItem('spHidden')) || []; } catch { return []; } })());
@@ -308,8 +321,9 @@ function yearTable(r) {
   const early = (k, dir, c, v) => c.partialNow && dir === 'max' && v != null && full.length > 0 && v > Math.max(...full.map(x => x.t[k]).filter(x => x != null)) && ['pv', 'export', 'feed', 'saving', 'benefit'].includes(k);
   const label = mode === 'same' ? `Jan bis ${MONTHS[done - 1]}` : 'ganze Jahre';
   el.innerHTML = `<div class="seg"><div class="k" style="margin-right:8px">Jahre im Vergleich</div><button data-y="full" class="${mode === 'full' ? 'on' : ''}">Ganze Jahre</button>${done > 0 ? `<button data-y="same" class="${mode === 'same' ? 'on' : ''}">Gleicher Zeitraum (Jan bis ${MONTHS[done - 1]})</button>` : ''}</div>
-    <table><tr><th></th>${cols.map(c => `<th class="n">${c.y}${c.note ? `<br><span class="muted">${c.note}</span>` : ''}</th>`).join('')}</tr>
+    <table class="pc"><tr><th></th>${cols.map(c => `<th class="n">${c.y}${c.note ? `<br><span class="muted">${c.note}</span>` : ''}</th>`).join('')}</tr>
     ${rows.map(([n, k, f, dir]) => { const b = best(k, dir); return `<tr><td>${n}</td>${cols.map(c => { const v = c.t[k]; return `<td class="n${(b != null && c.complete && v === b) || early(k, dir, c, v) ? ' best' : ''}">${v == null ? '–' : f(v)}</td>`; }).join('')}</tr>`; }).join('')}</table>
+    <div class="mob">${rows.map(([n, k, f, dir]) => { const b = best(k, dir); return `<div class="mc"><div class="k">${n}</div>${cols.map(c => { const v = c.t[k]; return `<div class="ml${(b != null && c.complete && v === b) || early(k, dir, c, v) ? ' best' : ''}"><span>${c.y}${c.note ? ` <span class="muted">${c.note}</span>` : ''}</span><span class="n">${v == null ? '–' : f(v)}</span></div>`; }).join('')}</div>`; }).join('')}</div>
     <div class="muted" style="margin-top:6px">Grün = bestes Jahr (${label}), nur unter Jahren mit vollständigem Zeitraum. Das laufende Jahr wird bei Erzeugung, Einspeisung, Vergütung, Ersparnis und Nutzen schon grün, sobald es alle ganzen Vorjahre übertrifft. Kosten mit den damals gültigen Preisen gerechnet, ohne Grundpreis.</div>`;
   el.querySelector('.seg').onclick = e => { const b = e.target.closest('button'); if (b) { ymode = b.dataset.y; yearTable(r); } };
 }
@@ -327,7 +341,7 @@ function viewCompare() {
     yearTable(r);
     const d = k => new Date(k + 'T12:00').toLocaleDateString('de-DE', { day: 'numeric', month: 'long', year: 'numeric' }), mo = k => new Date(k + '-01T12:00').toLocaleDateString('de-DE', { month: 'long', year: 'numeric' });
     const row = (l, x, fmt) => x ? `<tr><td>${l}</td><td>${fmt(x.key)}</td><td class="n">${num(x.v)} kWh</td></tr>` : '';
-    $('#rec').innerHTML = `<div class="k" style="margin-bottom:6px">Rekorde</div><table>${row('Bester Erzeugungstag', rec.day.pv, d)}${row('Höchster Verbrauch an einem Tag', rec.day.house, d)}${row('Höchster Netzbezug an einem Tag', rec.day.import, d)}${row('Höchste Einspeisung an einem Tag', rec.day.export, d)}${row('Bester Erzeugungsmonat', rec.month.pv, mo)}${row('Höchster Verbrauch in einem Monat', rec.month.house, mo)}</table><div class="muted" style="margin-top:6px">Nur vollständige Tage und Monate.</div>${building(r)}`;
+    $('#rec').innerHTML = `<div class="k" style="margin-bottom:6px">Rekorde</div><table class="rs">${row('Bester Erzeugungstag', rec.day.pv, d)}${row('Höchster Verbrauch an einem Tag', rec.day.house, d)}${row('Höchster Netzbezug an einem Tag', rec.day.import, d)}${row('Höchste Einspeisung an einem Tag', rec.day.export, d)}${row('Bester Erzeugungsmonat', rec.month.pv, mo)}${row('Höchster Verbrauch in einem Monat', rec.month.house, mo)}</table><div class="muted" style="margin-top:6px">Nur vollständige Tage und Monate.</div>${building(r)}`;
   }, e => { $('#ch').innerHTML = `<div class="err">${esc(e.message)}</div>`; });
 }
 
@@ -336,31 +350,32 @@ async function viewAdmin() {
   if (!me.admin) return viewLogin();
   const [prices, cons, st, cn] = await Promise.all([api('/prices'), api('/consumers'), api('/settings'), api('/connection')]); if (g !== gen) return;
   main.innerHTML = `<div class="card tbl"><div class="k">Preis-Zeiträume</div><p class="muted">Jede Stunde wird mit dem Preis gerechnet, der an diesem Tag gültig war. Ein Eintrag gilt, bis ein neuerer beginnt. Preise brutto eintragen (inklusive 19 % USt), so wie sie ein Privatkunde zahlt. Eventuelle Stromsteuer zum Arbeitspreis dazurechnen.</p>
-    <table id="pt"><tr><th>Gültig ab</th><th>Bezug ct/kWh</th><th>Grundpreis €/Monat</th><th></th></tr></table>
+    <table id="pt" class="rs"><tr><th>Gültig ab</th><th>Bezug ct/kWh</th><th>Grundpreis €/Monat</th><th></th></tr></table>
     <p><label class="muted"><input type="checkbox" id="net" style="width:auto;min-width:0"> Die eingegebenen Werte sind netto (19 % USt wird beim Speichern aufgeschlagen)</label></p>
     <p class="row"><button class="btn g" id="addP">+ Zeitraum</button><button class="btn" id="saveP">Speichern</button><span id="mP" class="muted"></span></p></div>
-    <div class="card tbl"><div class="k">Allgemein</div><table><tr><td>Einspeisevergütung ct/kWh</td><td><input id="feed" inputmode="decimal" value="${st.feed_ct}"></td></tr><tr><td>Anschaffungskosten der Anlage € (optional, für die Amortisation)</td><td><input id="inv" inputmode="decimal" value="${st.invest_eur ?? ''}"></td></tr></table>
+    <div class="card tbl"><div class="k">Allgemein</div><table class="rs"><tr><td>Einspeisevergütung ct/kWh</td><td><input id="feed" inputmode="decimal" value="${st.feed_ct}"></td></tr><tr><td>Anschaffungskosten der Anlage € (optional, für die Amortisation)</td><td><input id="inv" inputmode="decimal" value="${st.invest_eur ?? ''}"></td></tr></table>
     <p class="row"><button class="btn" id="saveS">Speichern</button><span id="mS" class="muted"></span></p></div>
     <div class="card tbl"><div class="k">Verbraucher</div><p class="muted">Steckdosen und andere messende Geräte aus ioBroker: <b>„Geräte suchen“</b> drücken und die gewünschten anhaken. Mit „Datenpunkt ändern“ wählst du im ioBroker-Objektbaum einen anderen Datenpunkt, der bisherige Verlauf bleibt erhalten. Danach immer <b>„Speichern“</b>, ohne Speichern wird nichts übernommen. „Rest vom Haus“ wird automatisch berechnet. Voraussetzung ist das SolarPilot-Skript in ioBroker (siehe ioBroker-Anbindung unten).</p>
-    <table id="ct"><tr><th>Name</th><th>ioBroker-Datenpunkt</th><th>Messreihe</th><th>Feld</th><th>Farbe</th><th></th></tr></table>
+    <table id="ct" class="rs"><tr><th>Name</th><th>ioBroker-Datenpunkt</th><th>Messreihe</th><th>Feld</th><th>Farbe</th><th></th></tr></table>
     <p class="row"><button class="btn g" id="disc">Geräte suchen …</button><button class="btn g" id="addC">+ Verbraucher von Hand</button><button class="btn" id="saveC">Speichern</button><span id="mC" class="muted"></span></p></div>
     <div class="card" id="iob"><div class="k">ioBroker-Anbindung</div><div id="iobSt" class="muted">Lade …</div>
     <p class="muted">Das SolarPilot-Skript läuft in ioBroker (JavaScript-Adapter). Es meldet sich von selbst bei SolarPilot, schreibt die Werte der ausgewählten Geräte jede Minute in die InfluxDB und liefert die Geräteliste und den Objektbaum. Eine ioBroker-Adresse braucht SolarPilot deshalb nicht. Einrichten: Skript kopieren oder herunterladen, in ioBroker unter <b>Skripte</b> ein neues JavaScript anlegen, alles hineinkopieren, speichern und starten. Das alte Skript „Shelly-Steckdosen → SolarPilot“ danach stoppen.</p>
-    <table><tr><td>Adresse von SolarPilot, wie ioBroker sie erreicht</td><td><input id="iUrl" autocapitalize="off"></td></tr>
-    <tr><td>Schreib-Token für die InfluxDB (nur nötig, wenn oben „InfluxDB 403“ steht, z. B. der Token aus dem alten Shelly-Skript)</td><td><input id="iTok" type="password" autocomplete="off"><div class="row" style="margin-top:6px"><button class="btn g sm" id="iTokS">Token speichern</button><button class="btn g sm" id="iTokC">Eigenen Token entfernen</button></div></td></tr></table>
+    <table class="rs"><tr><td>Adresse von SolarPilot, wie ioBroker sie erreicht</td><td><input id="iUrl" autocapitalize="off"></td></tr>
+    <tr><td>Schreib-Token für die InfluxDB (nur nötig, wenn oben „InfluxDB 403“ steht, z. B. der Token aus dem alten Shelly-Skript)</td><td><input id="iTok" type="password" autocomplete="off" data-bwignore="true" data-1p-ignore data-lpignore="true"><div class="row" style="margin-top:6px"><button class="btn g sm" id="iTokS">Token speichern</button><button class="btn g sm" id="iTokC">Eigenen Token entfernen</button></div></td></tr></table>
     <p class="row"><button class="btn" id="iCopy">Skript kopieren</button><button class="btn g" id="iDl">Skript herunterladen</button><button class="btn g" id="iKey">Neuen Schlüssel erzeugen</button><span id="mI" class="muted"></span></p>
     <textarea id="iTxt" readonly style="display:none"></textarea></div>
     <div class="card tbl"><div class="k">Zugang und Datenquelle</div><p class="muted">Hier stehen die Zugangsdaten zur InfluxDB. Sie werden in SolarPilot gespeichert (nicht mehr im Compose-Projekt). Den Token zeigt SolarPilot nie an; Feld leer lassen = bisherigen Token behalten. Adresse nur ändern, wenn sich die InfluxDB selbst geändert hat (gleiche Daten).</p>
-    <table><tr><td>InfluxDB-Adresse</td><td><input id="cUrl" value="${esc(cn.url)}" autocapitalize="off"></td></tr><tr><td>Organisation</td><td><input id="cOrg" value="${esc(cn.org)}" autocapitalize="off"></td></tr><tr><td>Bucket</td><td><input id="cBkt" value="${esc(cn.bucket)}" autocapitalize="off"></td></tr><tr><td>Token</td><td><input id="cTok" type="password" autocomplete="off" placeholder="${cn.tokenSet ? 'gespeichert, leer lassen zum Behalten' : 'noch kein Token'}"></td></tr></table>
+    <table class="rs"><tr><td>InfluxDB-Adresse</td><td><input id="cUrl" value="${esc(cn.url)}" autocapitalize="off"></td></tr><tr><td>Organisation</td><td><input id="cOrg" value="${esc(cn.org)}" autocapitalize="off"></td></tr><tr><td>Bucket</td><td><input id="cBkt" value="${esc(cn.bucket)}" autocapitalize="off"></td></tr><tr><td>Token</td><td><input id="cTok" type="password" autocomplete="off" data-bwignore="true" data-1p-ignore data-lpignore="true" placeholder="${cn.tokenSet ? 'gespeichert, leer lassen zum Behalten' : 'noch kein Token'}"></td></tr></table>
     <p class="row"><button class="btn" id="saveN">Speichern und testen</button><span id="mN" class="muted"></span></p>
-    <div class="k" style="margin-top:14px">Passwort ändern</div>
-    <table><tr><td>Aktuelles Passwort</td><td><input id="pOld" type="password" autocomplete="current-password"></td></tr><tr><td>Neues Passwort (mind. 6 Zeichen)</td><td><input id="pNew" type="password" autocomplete="new-password"></td></tr></table>
-    <p class="row"><button class="btn" id="savePw">Passwort ändern</button><span id="mW" class="muted"></span></p></div>
+    <form id="pwf" method="post" action="#"><div class="k" style="margin-top:14px">Passwort ändern</div>
+    <input type="text" name="username" value="admin" autocomplete="username" class="vh" tabindex="-1" aria-hidden="true">
+    <table class="rs"><tr><td>Aktuelles Passwort</td><td><input id="pOld" name="current-password" type="password" autocomplete="current-password"></td></tr><tr><td>Neues Passwort (mind. 6 Zeichen)</td><td><input id="pNew" name="new-password" type="password" autocomplete="new-password"></td></tr></table>
+    <p class="row"><button class="btn" id="savePw" type="submit">Passwort ändern</button><span id="mW" class="muted"></span></p></form></div>
     <div class="card" id="upd"><div class="k">Update</div><p class="muted">Lade …</p></div>
     <div class="card"><div class="k">Datenquelle prüfen</div><p class="muted">Nur zur Fehlersuche: zeigt, welche Messreihen in der InfluxDB liegen. Für die Steckdosen nicht nötig.</p><button class="btn g" id="chk">Prüfen</button><pre id="sch" class="muted" style="white-space:pre-wrap"></pre></div>`;
   updateCard(g); iobCard(g); $('#iUrl').value = location.origin;
-  const pr = (p = {}) => `<tr><td><input type="date" value="${esc(p.valid_from || '')}"></td><td><input inputmode="decimal" value="${p.buy_ct ?? ''}"></td><td><input inputmode="decimal" value="${p.base_eur_month ?? ''}"></td><td><button class="btn g">✕</button></td></tr>`;
-  const cr = (c = {}) => `<tr data-id="${c.id || ''}" data-iob="${esc(c.iob_id || '')}"><td><input value="${esc(c.name || '')}"></td><td class="dp">${dpCell(c.iob_id)}</td><td><input value="${esc(c.measurement || '')}"></td><td><input value="${esc(c.field || '')}" style="min-width:60px"></td><td><input type="color" value="${esc(c.color || '#f59e0b')}"></td><td><button class="btn g">✕</button></td></tr>`;
+  const pr = (p = {}) => `<tr><td data-l="Gültig ab"><input type="date" value="${esc(p.valid_from || '')}"></td><td data-l="Bezug ct/kWh"><input inputmode="decimal" value="${p.buy_ct ?? ''}"></td><td data-l="Grundpreis €/Monat"><input inputmode="decimal" value="${p.base_eur_month ?? ''}"></td><td><button class="btn g">✕</button></td></tr>`;
+  const cr = (c = {}) => `<tr data-id="${c.id || ''}" data-iob="${esc(c.iob_id || '')}"><td data-l="Name"><input value="${esc(c.name || '')}"></td><td class="dp" data-l="ioBroker-Datenpunkt">${dpCell(c.iob_id)}</td><td data-l="Messreihe"><input value="${esc(c.measurement || '')}"></td><td data-l="Feld"><input value="${esc(c.field || '')}" style="min-width:60px"></td><td data-l="Farbe"><input type="color" value="${esc(c.color || '#f59e0b')}"></td><td><button class="btn g">✕</button></td></tr>`;
   $('#pt').insertAdjacentHTML('beforeend', prices.map(pr).join('')); $('#ct').insertAdjacentHTML('beforeend', cons.map(cr).join(''));
   const dec = s => Number(String(s).replace(',', '.')), r4 = v => Math.round(v * 1e4) / 1e4;
   // Preis-Zeilen nach Datum sortieren (Zeilen ohne Datum ans Ende).
@@ -368,6 +383,7 @@ async function viewAdmin() {
     const t = $('#pt'), rows = [...t.querySelectorAll('tr')].slice(1);
     rows.sort((a, b) => (a.querySelector('input').value || '9999').localeCompare(b.querySelector('input').value || '9999')).forEach(r => t.appendChild(r));
   };
+  $('#pwf').onsubmit = e => e.preventDefault();
   main.onchange = async e => {
     if (e.target.type === 'date' && e.target.closest('#pt')) sortPrices();
     if (e.target.id === 'updAuto') try { renderUpdate(await api('/update', { method: 'POST', body: { action: 'auto', auto: e.target.checked } })); flash($('#mU'), 'Gespeichert'); } catch (x) { flash($('#mU'), x.message); }
@@ -561,12 +577,13 @@ async function updateNow(g) {
 }
 
 function viewSetup() {
-  main.innerHTML = `<form class="login card"><div class="k">Ersteinrichtung</div><p class="muted">Willkommen bei SolarPilot. Bitte einmalig ein Passwort für den Einstellungsbereich wählen und die Zugangsdaten der InfluxDB eintragen. Beides wird in SolarPilot gespeichert und später in den Einstellungen änderbar.</p>
+  main.innerHTML = `<form class="login card" method="post" action="#"><div class="k">Ersteinrichtung</div><p class="muted">Willkommen bei SolarPilot. Bitte einmalig ein Passwort für den Einstellungsbereich wählen und die Zugangsdaten der InfluxDB eintragen. Beides wird in SolarPilot gespeichert und später in den Einstellungen änderbar.</p>
+    <label class="muted">Benutzername (bleibt immer „admin“)</label><input name="username" value="admin" autocomplete="username" autocapitalize="off" readonly>
     <label class="muted">Passwort (mind. 6 Zeichen)</label><input type="password" name="password" autocomplete="new-password">
     <label class="muted">InfluxDB-Adresse</label><input name="url" value="http://192.168.178.27:8086" autocapitalize="off">
     <label class="muted">Organisation</label><input name="org" value="solectrus" autocapitalize="off">
     <label class="muted">Bucket</label><input name="bucket" value="solectrus" autocapitalize="off">
-    <label class="muted">Token</label><input type="password" name="token" autocomplete="off">
+    <label class="muted">Token</label><input type="password" name="token" autocomplete="off" data-bwignore="true" data-1p-ignore data-lpignore="true">
     <button class="btn">Einrichten</button><div id="e" class="err" style="display:none"></div></form>`;
   main.querySelector('form').onsubmit = async e => {
     e.preventDefault(); const f = e.target;
@@ -575,7 +592,7 @@ function viewSetup() {
 }
 function viewLogin() {
   if (me.setupNeeded) return viewSetup();
-  main.innerHTML = `<form class="login card"><div class="k">Anmelden</div><input type="password" name="password" placeholder="Passwort" autocomplete="current-password" autofocus><button class="btn">Anmelden</button><div id="e" class="err" style="display:none"></div></form>`;
+  main.innerHTML = `<form class="login card" method="post" action="#"><div class="k">Anmelden</div><input name="username" value="admin" autocomplete="username" autocapitalize="off" aria-label="Benutzername"><input type="password" name="password" placeholder="Passwort" autocomplete="current-password"><button class="btn">Anmelden</button><div id="e" class="err" style="display:none"></div></form>`;
   main.querySelector('form').onsubmit = async e => {
     e.preventDefault();
     try { await api('/login', { method: 'POST', body: { password: e.target.password.value } }); me = await api('/me'); route(); } catch (x) { const el = $('#e'); el.style.display = 'block'; el.textContent = x.message; }
@@ -585,7 +602,7 @@ function viewLogin() {
 // ---------- Routing ----------
 const views = { '': viewHome, verbraucher: viewConsumers, finanzen: viewFinance, vergleich: viewCompare, preise: viewAdmin };
 async function route() {
-  clearTimers(); closeModal(); charts = []; gen++; main.onclick = null; main.onchange = null; tip.style.display = 'none';
+  clearTimers(); closeModal(); charts = []; gen++; main.onclick = null; main.onchange = null;
   const h = location.hash.slice(1);
   $('#nav').innerHTML = [['', 'Übersicht'], ['verbraucher', 'Verbraucher'], ['finanzen', 'Finanzen'], ['vergleich', 'Vergleich'], ['preise', 'Einstellungen']].map(([k, v]) => `<a href="#${k}" class="${h === k ? 'on' : ''}">${v}</a>`).join('') + (me.admin ? '<a href="#" id="lo">Abmelden</a>' : '');
   if (me.setupNeeded) return viewSetup();
