@@ -1,14 +1,16 @@
 // Konfiguration nur aus Umgebungsvariablen. Nie Tokens ins Repo.
 const env = process.env;
-const DEFAULT_FIELDS = {
-  pv: 'inverter_power',
-  house: 'house_power',
-  import: 'grid_import_power',
-  export: 'grid_export_power',
-  charge: 'battery_charging_power',
-  discharge: 'battery_discharging_power',
-  soc: 'battery_soc',
+// Messreihen als "Measurement.Feld", wie sie in der InfluxDB liegen (per Datenquelle prüfen kontrolliert).
+const DEFAULT_SERIES = {
+  pv: 'inverter.power',
+  house: 'house.power',
+  import: 'grid.import_power',
+  export: 'grid.export_power',
+  charge: 'battery.charging_power',
+  discharge: 'battery.discharging_power',
+  soc: 'battery.soc',
 };
+const split = v => { const i = v.indexOf('.'); return { m: v.slice(0, i), f: v.slice(i + 1) }; };
 export function loadConfig(e = env) {
   return {
     port: Number(e.PORT || 8080),
@@ -19,8 +21,7 @@ export function loadConfig(e = env) {
       token: e.INFLUX_TOKEN || '',
       org: e.INFLUX_ORG || 'solectrus',
       bucket: e.INFLUX_BUCKET || 'solectrus',
-      measurement: e.INFLUX_MEASUREMENT || 'SENEC',
-      fields: { ...DEFAULT_FIELDS, ...(e.INFLUX_FIELDS ? JSON.parse(e.INFLUX_FIELDS) : {}) },
+      series: Object.fromEntries(Object.entries({ ...DEFAULT_SERIES, ...(e.INFLUX_SERIES ? JSON.parse(e.INFLUX_SERIES) : {}) }).map(([k, v]) => [k, split(v)])),
     },
     adminPassword: e.ADMIN_PASSWORD || '',
     publicView: e.PUBLIC_VIEW !== '0',

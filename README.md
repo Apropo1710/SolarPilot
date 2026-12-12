@@ -15,8 +15,7 @@ Läuft als ein Container auf der Synology NAS, im Browser und als installierbare
 | `ADMIN_PASSWORD` | Passwort für den Login (Pflicht) |
 | `INFLUX_URL` | Standard `http://192.168.178.27:8086` |
 | `INFLUX_ORG`, `INFLUX_BUCKET` | Standard `solectrus` |
-| `INFLUX_MEASUREMENT` | Standard `SENEC` (SOLECTRUS-Standard, unter Preise → „Datenquelle prüfen“ kontrollieren) |
-| `INFLUX_FIELDS` | optional, JSON, überschreibt Feldnamen, z. B. `{"pv":"inverter_power"}` |
+| `INFLUX_SERIES` | optional, JSON, überschreibt Messreihen als `Measurement.Feld`, z. B. `{"pv":"inverter.power"}` (Standard passt zu SOLECTRUS: `inverter.power`, `house.power`, `grid.import_power` …) |
 | `PUBLIC_VIEW` | Standard: Ansicht ohne Login. `0`: auch die Ansicht verlangt Login |
 | `SECURE_COOKIE` | `1` hinter HTTPS |
 

@@ -19,7 +19,7 @@ export function createApp(cfg, { fetchHours = influx.hourly, fetchLast = influx.
   const limiter = makeLimiter();
   const cache = new Map();
   const ic = cfg.influx;
-  const stdPairs = () => Object.entries(ic.fields).map(([k, f]) => ({ k, m: ic.measurement, f }));
+  const stdPairs = () => Object.entries(ic.series).map(([k, x]) => ({ k, m: x.m, f: x.f }));
 
   const send = (res, code, body, headers = {}) => {
     const isStr = typeof body === 'string' || Buffer.isBuffer(body);
@@ -104,7 +104,7 @@ export function createApp(cfg, { fetchHours = influx.hourly, fetchLast = influx.
         if (!Array.isArray(list) || !list.every(validCons)) return send(res, 400, { error: 'Verbraucher ungültig' });
         setConsumers(db, list.map(c => ({ ...c, color: c.color || '#f59e0b' }))); cache.clear(); return send(res, 200, getConsumers(db));
       }
-      if (p === '/api/schema') return send(res, 200, { measurement: ic.measurement, fields: ic.fields, found: await fetchSchema(ic) });
+      if (p === '/api/schema') return send(res, 200, { expected: Object.values(ic.series).map(x => `${x.m}.${x.f}`), found: await fetchSchema(ic) });
     }
     return send(res, 404, { error: 'nicht gefunden' });
   }
@@ -136,9 +136,11 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   if (!cfg.adminPassword) console.warn('ADMIN_PASSWORD fehlt: Login nicht möglich.');
   if (!cfg.influx.token) console.warn('INFLUX_TOKEN fehlt: keine Daten.');
   const { server, db } = createApp(cfg);
+  db.exec("UPDATE consumers SET measurement='custom_01', field='power' WHERE measurement='SENEC' AND field='custom_power_01'");
+  db.exec("UPDATE consumers SET measurement='custom_02', field='power' WHERE measurement='SENEC' AND field='custom_power_02'");
   if (!getConsumers(db).length) setConsumers(db, [
-    { name: 'Klima Büro', measurement: cfg.influx.measurement, field: 'custom_power_01', color: '#f59e0b' },
-    { name: 'Klima Schlafzimmer', measurement: cfg.influx.measurement, field: 'custom_power_02', color: '#22d3ee' },
+    { name: 'Klima Büro', measurement: 'custom_01', field: 'power', color: '#f59e0b' },
+    { name: 'Klima Schlafzimmer', measurement: 'custom_02', field: 'power', color: '#22d3ee' },
   ]);
   server.listen(cfg.port, () => console.log(`SolarPilot läuft auf Port ${cfg.port}`));
 }

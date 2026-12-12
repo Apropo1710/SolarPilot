@@ -153,12 +153,12 @@ async function viewAdmin() {
     const id = e.target.id, b = e.target.closest('button'); if (!b) return;
     if (b.textContent === '✕') return b.closest('tr').remove();
     if (id === 'addP') $('#pt').insertAdjacentHTML('beforeend', pr({ valid_from: new Date().toLocaleDateString('sv-SE') }));
-    if (id === 'addC') $('#ct').insertAdjacentHTML('beforeend', cr({ measurement: cons[0]?.measurement || 'SENEC' }));
+    if (id === 'addC') $('#ct').insertAdjacentHTML('beforeend', cr({ measurement: '' }));
     const rows = t => [...t.querySelectorAll('tr')].slice(1).map(r => [...r.querySelectorAll('input')].map(i => i.value));
     const dec = s => Number(String(s).replace(',', '.'));
     if (id === 'saveP') try { await api('/prices', { method: 'PUT', body: rows($('#pt')).map(([a, b, c, d]) => ({ valid_from: a, buy_ct: dec(b), base_eur_month: dec(c), feed_ct: dec(d) })) }); $('#mP').textContent = 'Gespeichert'; } catch (x) { $('#mP').textContent = x.message; }
     if (id === 'saveC') try { const trs = [...$('#ct').querySelectorAll('tr')].slice(1); await api('/consumers', { method: 'PUT', body: trs.map(tr => { const [n, m, f, c] = [...tr.querySelectorAll('input')].map(i => i.value); return { id: tr.dataset.id ? +tr.dataset.id : undefined, name: n, measurement: m, field: f, color: c }; }) }); $('#mC').textContent = 'Gespeichert'; } catch (x) { $('#mC').textContent = x.message; }
-    if (id === 'chk') { $('#sch').textContent = 'Prüfe …'; try { const s = await api('/schema'); $('#sch').textContent = 'Erwartet: ' + s.measurement + ' / ' + Object.values(s.fields).join(', ') + '\n\nGefunden:\n' + Object.entries(s.found).map(([m, f]) => m + ': ' + f.join(', ')).join('\n'); } catch (x) { $('#sch').textContent = x.message; } }
+    if (id === 'chk') { $('#sch').textContent = 'Prüfe …'; try { const s = await api('/schema'); $('#sch').textContent = 'Erwartet: ' + s.expected.join(', ') + '\n\nGefunden:\n' + Object.entries(s.found).map(([m, f]) => m + ': ' + f.join(', ')).join('\n'); } catch (x) { $('#sch').textContent = x.message; } }
     if (id === 'out') { await api('/logout', { method: 'POST' }); me.admin = false; route(); }
   };
 }

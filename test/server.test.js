@@ -8,7 +8,7 @@ import { loadConfig } from '../src/config.js';
 
 const cfg = loadConfig({ DATA_DIR: mkdtempSync(join(tmpdir(), 'sp-')), ADMIN_PASSWORD: 'geheim', INFLUX_TOKEN: 'x', PUBLIC_VIEW: '0' });
 const t = Date.UTC(2026, 11, 12, 10);
-const fakeHours = async (_c, pairs) => pairs.flatMap(p => [{ t, key: `${p.m}/${p.f}`, v: p.f === 'house_power' ? 2000 : p.f === 'grid_import_power' ? 1000 : 500 }]);
+const fakeHours = async (_c, pairs) => pairs.flatMap(p => [{ t, key: `${p.m}/${p.f}`, v: p.m === 'house' ? 2000 : p.f === 'import_power' ? 1000 : 500 }]);
 const { server } = createApp(cfg, { fetchHours: fakeHours, fetchLast: async () => [], fetchSchema: async () => ({}) });
 await new Promise(r => server.listen(0, r));
 const base = `http://127.0.0.1:${server.address().port}`;

@@ -6,12 +6,12 @@ Stand: 12.12.2026. Version 0.1 geschrieben. Gerätetest steht aus.
 - Node.js ohne Abhängigkeiten (eingebautes SQLite), ein Container, Frontend ohne Build, eigene SVG-Liniendiagramme.
 - Login mit Admin-Passwort aus `ADMIN_PASSWORD`. Ansicht öffentlich für alle im Netz (Wunsch des Nutzers), Einstellungen nur mit Admin-Login. `PUBLIC_VIEW=0` verlangt Login auch für die Ansicht.
 - Preise: beliebig viele Zeiträume "gültig ab" (Bezug, Grundpreis, Einspeisung), jede Stunde mit dem damals gültigen Preis.
-- Verbraucher frei anlegbar (Measurement, Feld, Farbe, Leistung in W). "Rest vom Haus" automatisch.
+- Verbraucher frei anlegbar (Measurement, Feld, Farbe, Leistung in W; Klima = `custom_01.power`, `custom_02.power`). "Rest vom Haus" automatisch.
 - Netzanteil je Stunde = Bezug / Hausverbrauch, anteilig auf Verbraucher verteilt.
 - Keine falschen Werte: fehlt der Preis, werden keine Kosten gezeigt, sondern ein Hinweis.
 
 ## Offen / zu prüfen am Gerät
-- Feldnamen in der InfluxDB: Annahme SOLECTRUS-Standard (Measurement `SENEC`, Felder `inverter_power` …, `custom_power_01/02`). Über Preise → "Datenquelle prüfen" kontrollieren.
+- Messreihen verifiziert über "Datenquelle prüfen" (12.12.): Measurement je Größe (`inverter`, `house`, `grid`, `battery`, `custom_01/02`), Feld `power` bzw. `import_power` usw. Anpassbar über `INFLUX_SERIES`.
 - Klima-Werte: wie genau (Stundenwert als W oder Zähler?) steht noch nicht fest.
 - Live-Aktualisierung per Abfrage alle 10 s (kein Server-Push).
 - PWA-Installation braucht HTTPS (Service Worker). Über http://NAS-IP läuft die Seite nur als Webseite. Lösung: DSM-Reverse-Proxy mit Zertifikat.
