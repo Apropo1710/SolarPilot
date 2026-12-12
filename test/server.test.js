@@ -1,0 +1,40 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { createApp } from '../src/server.js';
+import { loadConfig } from '../src/config.js';
+
+const cfg = loadConfig({ DATA_DIR: mkdtempSync(join(tmpdir(), 'sp-')), ADMIN_PASSWORD: 'geheim', INFLUX_TOKEN: 'x' });
+const t = Date.UTC(2026, 11, 12, 10);
+const fakeHours = async (_c, pairs) => pairs.flatMap(p => [{ t, key: `${p.m}/${p.f}`, v: p.f === 'house_power' ? 2000 : p.f === 'grid_import_power' ? 1000 : 500 }]);
+const { server } = createApp(cfg, { fetchHours: fakeHours, fetchLast: async () => [], fetchSchema: async () => ({}) });
+await new Promise(r => server.listen(0, r));
+const base = `http://127.0.0.1:${server.address().port}`;
+const J = { 'Content-Type': 'application/json' };
+test.after(() => server.close());
+
+test('ohne Login 401, falsches Passwort 401', async () => {
+  assert.equal((await fetch(base + '/api/range')).status, 401);
+  assert.equal((await fetch(base + '/api/login', { method: 'POST', headers: J, body: '{"password":"nein"}' })).status, 401);
+});
+test('Login, Preise setzen, Tagesauswertung', async () => {
+  const l = await fetch(base + '/api/login', { method: 'POST', headers: J, body: '{"password":"geheim"}' });
+  assert.equal(l.status, 200);
+  const cookie = l.headers.get('set-cookie').split(';')[0];
+  const H = { ...J, cookie };
+  const bad = await fetch(base + '/api/prices', { method: 'PUT', headers: H, body: '[{"valid_from":"x"}]' });
+  assert.equal(bad.status, 400);
+  const ok = await fetch(base + '/api/prices', { method: 'PUT', headers: H, body: JSON.stringify([{ valid_from: '2022-01-01', buy_ct: 40, base_eur_month: 12, feed_ct: 8 }]) });
+  assert.equal(ok.status, 200);
+  const r = await (await fetch(base + '/api/range?range=day&date=2026-12-12', { headers: H })).json();
+  assert.equal(r.gran, 'hour');
+  assert.equal(r.buckets.length, 1);
+  assert.equal(r.totals.house, 2);
+  assert.ok(Math.abs(r.totals.cost.gridCost - 0.4) < 1e-9);
+});
+test('Statische Seite und Pfadschutz', async () => {
+  assert.equal((await fetch(base + '/')).status, 200);
+  assert.equal((await fetch(base + '/..%2Fpackage.json')).status, 404);
+});

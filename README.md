@@ -1,14 +1,31 @@
 # SolarPilot
 
 Eigene Web-App als Ersatz für SOLECTRUS, ohne Abo: PV, Akku, Netz und Verbraucher mit Statistiken und Kosten.
-Läuft als Container auf der Synology NAS, im Browser und als installierbare App (PWA), mit mobiler Ansicht.
+Läuft als ein Container auf der Synology NAS, im Browser und als installierbare App (PWA), mit mobiler Ansicht.
 
-- Datenquelle: InfluxDB 2.7 (Org und Bucket `solectrus`), bestehende SOLECTRUS-Daten
-- Backend: Node.js + Fastify, ein Container
-- Frontend: schlichtes JavaScript ohne Build-Schritt, Liniendiagramme
-- Einstellungen, Preise, Login: SQLite-Datei im Volume `/data` (Backup = diese eine Datei kopieren)
-- Zugriffe: Login, Einstellungen nur für den Admin
+- Datenquelle: InfluxDB 2.x (die SOLECTRUS-Daten), nur lesend
+- Backend: Node.js ohne Abhängigkeiten, Frontend ohne Build-Schritt, Liniendiagramme
+- Preise, Verbraucher und Login-Sitzung: eine SQLite-Datei in `/data` (Backup = diese Datei kopieren)
+- Stand und offene Punkte: `STATUS.md`
 
-Konfiguration über Umgebungsvariablen (nie im Repo): `INFLUX_URL`, `INFLUX_TOKEN`, `INFLUX_ORG`, `INFLUX_BUCKET`.
+## Umgebungsvariablen (nie ins Repo)
+| Variable | Bedeutung |
+|---|---|
+| `INFLUX_TOKEN` | Lese-Token der InfluxDB (Pflicht) |
+| `ADMIN_PASSWORD` | Passwort für den Login (Pflicht) |
+| `INFLUX_URL` | Standard `http://192.168.178.27:8086` |
+| `INFLUX_ORG`, `INFLUX_BUCKET` | Standard `solectrus` |
+| `INFLUX_MEASUREMENT` | Standard `SENEC` (SOLECTRUS-Standard, unter Preise → „Datenquelle prüfen“ kontrollieren) |
+| `INFLUX_FIELDS` | optional, JSON, überschreibt Feldnamen, z. B. `{"pv":"inverter_power"}` |
+| `PUBLIC_VIEW` | `1`: Ansicht ohne Login, nur Einstellungen mit Login |
+| `SECURE_COOKIE` | `1` hinter HTTPS |
 
-Der aktuelle Stand steht in `STATUS.md`.
+## Start auf der Synology (Container Manager → Projekt)
+Das Image baut GitHub Actions bei jedem Push auf `main`: `ghcr.io/apropo1710/solarpilot:latest` (Paket einmalig auf „öffentlich“ stellen).
+Compose als einzeilige JSON (DSM-Editor):
+
+```
+{"services":{"solarpilot":{"image":"ghcr.io/apropo1710/solarpilot:latest","restart":"unless-stopped","ports":["8080:8080"],"volumes":["/volume1/docker/solarpilot:/data"],"environment":{"INFLUX_TOKEN":"HIER_TOKEN","ADMIN_PASSWORD":"HIER_PASSWORT"}}}}
+```
+
+Lokal: `npm test`, `INFLUX_TOKEN=… ADMIN_PASSWORD=… node src/server.js`.

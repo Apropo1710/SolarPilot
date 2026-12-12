@@ -1,27 +1,29 @@
 # Status
 
-Stand: 12.12.2026. Architektur festgelegt, noch kein Code.
+Stand: 12.12.2026. Version 0.1 geschrieben. Gerätetest steht aus.
 
 ## Entschieden
-- Node.js + Fastify, ein Container, Frontend ohne Build, uPlot für Linien, SQLite in `/data`.
-- Login mit Admin-Bereich. Preise: beliebig viele Einträge mit "gültig ab" (Bezug, Grundpreis, Einspeisevergütung).
-- Kosten stündlich mit dem damals gültigen Preis, Netzanteil anteilig auf Verbraucher verteilt.
-- Keine falschen Werte: lieber "keine Daten".
-- Anforderung: flüssig und schnell. Auswertungen in der Datenbank vorberechnen (Stunden-Aggregate), serverseitig cachen, Live-Ansicht per Server-Sent Events, Service Worker für sofortigen Start.
-- Verbraucher frei anlegbar im Admin (Name, Messreihe in der InfluxDB, Einheit W oder kWh-Zähler). Beliebig viele, erweiterbar. Messsteckdosen müssen ihre Werte vorher in die InfluxDB schreiben (z. B. über ioBroker-Skript wie bei den Klimageräten).
+- Node.js ohne Abhängigkeiten (eingebautes SQLite), ein Container, Frontend ohne Build, eigene SVG-Liniendiagramme.
+- Login mit Admin-Passwort aus `ADMIN_PASSWORD`. Ansicht standardmäßig auch nur mit Login, `PUBLIC_VIEW=1` öffnet sie.
+- Preise: beliebig viele Zeiträume "gültig ab" (Bezug, Grundpreis, Einspeisung), jede Stunde mit dem damals gültigen Preis.
+- Verbraucher frei anlegbar (Measurement, Feld, Farbe, Leistung in W). "Rest vom Haus" automatisch.
+- Netzanteil je Stunde = Bezug / Hausverbrauch, anteilig auf Verbraucher verteilt.
+- Keine falschen Werte: fehlt der Preis, werden keine Kosten gezeigt, sondern ein Hinweis.
 
-## Offen
-- Schreibintervall des Adapters (aus den Daten ermitteln).
-- Erreicht der Entwicklungs-Thread die InfluxDB? Sonst nur Gerätetest durch den Nutzer.
+## Offen / zu prüfen am Gerät
+- Feldnamen in der InfluxDB: Annahme SOLECTRUS-Standard (Measurement `SENEC`, Felder `inverter_power` …, `custom_power_01/02`). Über Preise → "Datenquelle prüfen" kontrollieren.
+- Klima-Werte: wie genau (Stundenwert als W oder Zähler?) steht noch nicht fest.
+- Live-Aktualisierung per Abfrage alle 10 s (kein Server-Push).
+- Shelly-Steckdosen: ioBroker-Skript nötig, das sie in die InfluxDB schreibt.
 
-## Version 1
-1. Energiefluss live und Tag/Woche/Monat/Jahr/Gesamt
-2. Verbraucher mit Kosten
-3. Preis-Zeiträume im Admin
+## Nächste Schritte
+Preisauswertung Amortisation, Jahresvergleiche, Rekorde, Trends.
 
 ## Sammelliste (Kleinigkeiten, gebündelt umsetzen)
-- (leer)
+- Passwort im Admin änderbar (aktuell nur über Umgebungsvariable)
+- Zähler-Verbraucher (kWh statt W)
 
 ## Getestet
-- CI: nichts
-- Gerätetest: nichts
+- CI (Node-Tests, 10 Stück): lokal bestanden (Zeitzonen, Preise, Kostenverteilung, Login, API). GitHub-Lauf: offen.
+- Browser-Test mit Fake-InfluxDB: Übersicht und Verbraucher gerendert (Handybreite).
+- Gerätetest mit echter InfluxDB auf der NAS: nichts.
