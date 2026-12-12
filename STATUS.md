@@ -52,6 +52,7 @@ Watchtower prüft alle 2 Minuten und aktualisiert automatisch (Nutzer verlangt a
 - Klimageräte-Kurven auf Plausibilität prüfen lassen.
 
 ## Sammelliste (gebündelt umsetzen, nicht einzeln pushen)
+- Vergleich: Jahrestabelle (Zeilen = Kennzahlen wie Erzeugung, Verbrauch, Netzbezug, Einspeisung, Autarkie, Eigenverbrauch, Netzkosten, Ersparnis, Einspeisevergütung, Nutzen; Spalten = Jahre), bestes Jahr je Zeile hervorheben, laufendes Jahr als „bisher“ kennzeichnet oder auf gleichen Zeitraum der Vorjahre beziehen (sonst unfairer Vergleich). Daten kommen schon aus `/api/range?range=all` (Monate je Jahr summieren). Wunsch Nutzer 12.12.
 - Passwort im Admin änderbar (aktuell nur Umgebungsvariable)
 - Zähler-Verbraucher (kWh statt W)
 - CI: Image nur bauen, wenn sich Code ändert (`paths-ignore: ['**.md']`)
