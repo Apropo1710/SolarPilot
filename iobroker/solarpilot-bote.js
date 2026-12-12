@@ -21,7 +21,7 @@ const INFLUX_TOKEN = '';               // leer lassen = Token aus SolarPilot. Nu
 
 const VERSION = 1;
 const POLL_SECONDS = 10;
-const http = require('node:http'), https = require('node:https');
+const http = require('node:http'), https = require('node:https'), { URL } = require('node:url'); // URL gibt es im ioBroker-Skript nicht von selbst
 
 let conf = null, busy = false, stats = { at: null, written: 0, total: 0, skipped: [], error: null }, lastLog = '';
 const say = (text, level = 'info') => { if (text !== lastLog) { log('SolarPilot: ' + text, level); lastLog = text; } };

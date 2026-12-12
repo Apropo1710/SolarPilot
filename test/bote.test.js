@@ -44,7 +44,7 @@ function sandbox(code, logs) {
     return { length: ids.length, each: fn => ids.forEach(fn) };
   };
   const ctx = {
-    $, log: (t, l = 'info') => logs.push(`${l}: ${t}`), require: createRequire(import.meta.url), Buffer, URL, console,
+    $, log: (t, l = 'info') => logs.push(`${l}: ${t}`), require: createRequire(import.meta.url), Buffer, console,
     existsObject: id => !!OBJ[id], existsState: id => id in ST,
     getObject: id => { if (!OBJ[id]) throw new Error('getObject ohne existsObject: ' + id); return structuredClone(OBJ[id]); },
     getState: id => { if (!(id in ST)) throw new Error('getState ohne existsState: ' + id); return { val: ST[id], ack: true }; },

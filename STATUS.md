@@ -1,4 +1,4 @@
-# Status SolarPilot (Übergabe, Stand 12.12.2026 abends, Version 0.7.0)
+# Status SolarPilot (Übergabe, Stand 12.12.2026 abends, Version 0.7.1)
 
 Eigene Web-App als SOLECTRUS-Ersatz ohne Abo. Läuft beim Nutzer (Andreas) auf der Synology DS218+ (192.168.178.27:8090), Daten aus der InfluxDB der SOLECTRUS-Installation. Alles funktioniert nach einem schweren Zwischenfall am 12.12. (siehe Lehren).
 
@@ -26,6 +26,7 @@ Eigene Web-App als SOLECTRUS-Ersatz ohne Abo. Läuft beim Nutzer (Andreas) auf d
 - Erkennung (im Skript): sicher = Rolle `value.power` oder `value.power.active` und Einheit W/kW (kW ×1000); unsicher (eingeklappt) = Einheit W/kW, Name nach Leistung, ohne passende Rolle, ohne Grenzwerte/Zähler. Ausgeschlossen: `alias`, `0_userdata`, `javascript`, `system`, `admin`, `influxdb`, `history`, `sql`, `backitup`. Offline: `online/available/alive/reachable=false` oder `UNREACH=true` am Gerät (Homematic: Kanal 0) → nichts schreiben.
 - Auswahlfenster „Geräte suchen“: frischer Scan (bis 30 s warten), nach Adapter gruppiert, nichts vorab angehakt, schon vorhandene ausgegraut. Measurement: Shelly wie altes Skript `shelly_<Gerät>_RelayN` (Verlauf bleibt), sonst `iob_<id>`. Vorhandene Shelly-Verbraucher werden beim ersten Scan automatisch ihrem Datenpunkt zugeordnet.
 - „Datenpunkt ändern“: Objektbaum (alle Zahlen-Datenpunkte, Tabelle `iob_objects`, wird beim ersten Kontakt automatisch geholt, sonst Knopf „neu einlesen“), Ebenen + Suche (ID, Name, Gerätename), wählbar nur W/kW/ohne Einheit. Messreihe bleibt gleich → Verlauf bleibt. Bei Verbrauchern aus eigener Quelle (Klima `custom_01/02`) Warnhinweis, dass sonst zwei Skripte schreiben.
+- Lehre 0.7.1: Im ioBroker-Skript gibt es kein globales `URL` (Fehler „URL is not defined“ beim Nutzer) → `require('node:url')`. Nur `Buffer` und ioBroker-Funktionen sind global; der Test-Nachbau stellt deshalb kein `URL` bereit.
 - Gemessen lokal (`--max-old-space-size=128`, Objektbaum 60.000 Datenpunkte): Hochladen 0,8 s, oberste Ebene 0,16 s, Suche/Ebene < 20 ms, Server-RSS-Spitze 93 MB. Skript im nachgebauten ioBroker getestet (`test/bote.test.js`), nicht im echten ioBroker.
 
 ## Selbst-Update (seit 0.5.0, Watchtower entfällt)
