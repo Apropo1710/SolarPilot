@@ -341,9 +341,14 @@ async function viewAdmin() {
     <p class="row"><button class="btn g" id="addP">+ Zeitraum</button><button class="btn" id="saveP">Speichern</button><span id="mP" class="muted"></span></p></div>
     <div class="card tbl"><div class="k">Allgemein</div><table><tr><td>Einspeisevergütung ct/kWh</td><td><input id="feed" inputmode="decimal" value="${st.feed_ct}"></td></tr><tr><td>Anschaffungskosten der Anlage € (optional, für die Amortisation)</td><td><input id="inv" inputmode="decimal" value="${st.invest_eur ?? ''}"></td></tr></table>
     <p class="row"><button class="btn" id="saveS">Speichern</button><span id="mS" class="muted"></span></p></div>
-    <div class="card tbl"><div class="k">Verbraucher</div><p class="muted">Shelly-Steckdosen: <b>„Shelly-Steckdosen automatisch hinzufügen“</b> drücken. Alle neuen Steckdosen erscheinen dann in der Liste. Namen und Farben bei Bedarf anpassen, danach <b>„Speichern“</b>. Ohne Speichern wird nichts übernommen. „Rest vom Haus“ wird automatisch berechnet.</p>
-    <table id="ct"><tr><th>Name</th><th>Measurement</th><th>Feld</th><th>Farbe</th><th></th></tr></table>
-    <p class="row"><button class="btn g" id="addC">+ Verbraucher von Hand</button><button class="btn g" id="disc">Shelly-Steckdosen automatisch hinzufügen</button><button class="btn" id="saveC">Speichern</button><span id="mC" class="muted"></span></p></div>
+    <div class="card tbl"><div class="k">Verbraucher</div><p class="muted">Steckdosen und andere messende Geräte aus ioBroker: <b>„Geräte suchen“</b> drücken und die gewünschten anhaken. Mit „Datenpunkt ändern“ wählst du im ioBroker-Objektbaum einen anderen Datenpunkt, der bisherige Verlauf bleibt erhalten. Danach immer <b>„Speichern“</b>, ohne Speichern wird nichts übernommen. „Rest vom Haus“ wird automatisch berechnet. Voraussetzung ist das SolarPilot-Skript in ioBroker (siehe ioBroker-Anbindung unten).</p>
+    <table id="ct"><tr><th>Name</th><th>ioBroker-Datenpunkt</th><th>Messreihe</th><th>Feld</th><th>Farbe</th><th></th></tr></table>
+    <p class="row"><button class="btn g" id="disc">Geräte suchen …</button><button class="btn g" id="addC">+ Verbraucher von Hand</button><button class="btn" id="saveC">Speichern</button><span id="mC" class="muted"></span></p></div>
+    <div class="card" id="iob"><div class="k">ioBroker-Anbindung</div><div id="iobSt" class="muted">Lade …</div>
+    <p class="muted">Das SolarPilot-Skript läuft in ioBroker (JavaScript-Adapter). Es meldet sich von selbst bei SolarPilot, schreibt die Werte der ausgewählten Geräte jede Minute in die InfluxDB und liefert die Geräteliste und den Objektbaum. Eine ioBroker-Adresse braucht SolarPilot deshalb nicht. Einrichten: Skript kopieren oder herunterladen, in ioBroker unter <b>Skripte</b> ein neues JavaScript anlegen, alles hineinkopieren, speichern und starten. Das alte Skript „Shelly-Steckdosen → SolarPilot“ danach stoppen.</p>
+    <table><tr><td>Adresse von SolarPilot, wie ioBroker sie erreicht</td><td><input id="iUrl" autocapitalize="off"></td></tr></table>
+    <p class="row"><button class="btn" id="iCopy">Skript kopieren</button><button class="btn g" id="iDl">Skript herunterladen</button><button class="btn g" id="iKey">Neuen Schlüssel erzeugen</button><span id="mI" class="muted"></span></p>
+    <textarea id="iTxt" readonly style="display:none"></textarea></div>
     <div class="card tbl"><div class="k">Zugang und Datenquelle</div><p class="muted">Hier stehen die Zugangsdaten zur InfluxDB. Sie werden in SolarPilot gespeichert (nicht mehr im Compose-Projekt). Den Token zeigt SolarPilot nie an; Feld leer lassen = bisherigen Token behalten. Adresse nur ändern, wenn sich die InfluxDB selbst geändert hat (gleiche Daten).</p>
     <table><tr><td>InfluxDB-Adresse</td><td><input id="cUrl" value="${esc(cn.url)}" autocapitalize="off"></td></tr><tr><td>Organisation</td><td><input id="cOrg" value="${esc(cn.org)}" autocapitalize="off"></td></tr><tr><td>Bucket</td><td><input id="cBkt" value="${esc(cn.bucket)}" autocapitalize="off"></td></tr><tr><td>Token</td><td><input id="cTok" type="password" autocomplete="off" placeholder="${cn.tokenSet ? 'gespeichert, leer lassen zum Behalten' : 'noch kein Token'}"></td></tr></table>
     <p class="row"><button class="btn" id="saveN">Speichern und testen</button><span id="mN" class="muted"></span></p>
@@ -352,9 +357,9 @@ async function viewAdmin() {
     <p class="row"><button class="btn" id="savePw">Passwort ändern</button><span id="mW" class="muted"></span></p></div>
     <div class="card" id="upd"><div class="k">Update</div><p class="muted">Lade …</p></div>
     <div class="card"><div class="k">Datenquelle prüfen</div><p class="muted">Nur zur Fehlersuche: zeigt, welche Messreihen in der InfluxDB liegen. Für die Steckdosen nicht nötig.</p><button class="btn g" id="chk">Prüfen</button><pre id="sch" class="muted" style="white-space:pre-wrap"></pre></div>`;
-  updateCard(g);
+  updateCard(g); iobCard(g); $('#iUrl').value = location.origin;
   const pr = (p = {}) => `<tr><td><input type="date" value="${esc(p.valid_from || '')}"></td><td><input inputmode="decimal" value="${p.buy_ct ?? ''}"></td><td><input inputmode="decimal" value="${p.base_eur_month ?? ''}"></td><td><button class="btn g">✕</button></td></tr>`;
-  const cr = (c = {}) => `<tr data-id="${c.id || ''}"><td><input value="${esc(c.name || '')}"></td><td><input value="${esc(c.measurement || '')}"></td><td><input value="${esc(c.field || '')}"></td><td><input type="color" value="${esc(c.color || '#f59e0b')}"></td><td><button class="btn g">✕</button></td></tr>`;
+  const cr = (c = {}) => `<tr data-id="${c.id || ''}" data-iob="${esc(c.iob_id || '')}"><td><input value="${esc(c.name || '')}"></td><td class="dp">${dpCell(c.iob_id)}</td><td><input value="${esc(c.measurement || '')}"></td><td><input value="${esc(c.field || '')}" style="min-width:60px"></td><td><input type="color" value="${esc(c.color || '#f59e0b')}"></td><td><button class="btn g">✕</button></td></tr>`;
   $('#pt').insertAdjacentHTML('beforeend', prices.map(pr).join('')); $('#ct').insertAdjacentHTML('beforeend', cons.map(cr).join(''));
   const dec = s => Number(String(s).replace(',', '.')), r4 = v => Math.round(v * 1e4) / 1e4;
   // Preis-Zeilen nach Datum sortieren (Zeilen ohne Datum ans Ende).
@@ -370,7 +375,8 @@ async function viewAdmin() {
     const id = e.target.id, b = e.target.closest('button'); if (!b) return;
     if (b.textContent === '✕') return b.closest('tr').remove();
     if (id === 'addP') $('#pt').insertAdjacentHTML('beforeend', pr({ valid_from: new Date().toLocaleDateString('sv-SE') }));
-    if (id === 'addC') $('#ct').insertAdjacentHTML('beforeend', cr({ measurement: '' }));
+    if (id === 'addC') $('#ct').insertAdjacentHTML('beforeend', cr({ measurement: '', field: 'power', color: CCOL[($('#ct').rows.length - 1) % CCOL.length] }));
+    if (b.dataset.pick != null) return pickDatapoint(b.closest('tr'), cr);
     if (id === 'saveP') try {
       const f = $('#net').checked ? 1.19 : 1;
       sortPrices();
@@ -380,13 +386,8 @@ async function viewAdmin() {
       $('#pt').innerHTML = '<tr><th>Gültig ab</th><th>Bezug ct/kWh</th><th>Grundpreis €/Monat</th><th></th></tr>' + saved.map(pr).join(''); $('#net').checked = false; flash($('#mP'), 'Gespeichert');
     } catch (x) { flash($('#mP'), x.message); }
     if (id === 'saveS') try { const iv = $('#inv').value.trim(); await api('/settings', { method: 'PUT', body: { feed_ct: dec($('#feed').value), invest_eur: iv === '' ? null : dec(iv) } }); flash($('#mS'), 'Gespeichert'); } catch (x) { flash($('#mS'), x.message); }
-    if (id === 'disc') try {
-      const found = await api('/discover'), have = new Set([...$('#ct').querySelectorAll('tr')].slice(1).map(tr => tr.querySelectorAll('input')[1].value));
-      const fresh = found.filter(f => !have.has(f.measurement));
-      fresh.forEach((f, i) => $('#ct').insertAdjacentHTML('beforeend', cr({ name: f.name, measurement: f.measurement, field: 'power', color: CCOL[(have.size + i) % CCOL.length] })));
-      flash($('#mC'), fresh.length ? `${fresh.length} neue Steckdose(n) hinzugefügt, bitte prüfen und speichern` : `Nichts Neues gefunden (${found.length} Steckdosen in der Datenquelle, alle schon angelegt)`);
-    } catch (x) { flash($('#mC'), x.message); }
-    if (id === 'saveC') try { const trs = [...$('#ct').querySelectorAll('tr')].slice(1); await api('/consumers', { method: 'PUT', body: trs.map(tr => { const [n, m, f, c] = [...tr.querySelectorAll('input')].map(i => i.value); return { id: tr.dataset.id ? +tr.dataset.id : undefined, name: n, measurement: m, field: f, color: c }; }) }); flash($('#mC'), 'Gespeichert'); } catch (x) { flash($('#mC'), x.message); }
+    if (id === 'disc') return deviceWindow(cr);
+    if (id === 'saveC') try { const trs = [...$('#ct').querySelectorAll('tr')].slice(1); const saved = await api('/consumers', { method: 'PUT', body: trs.map(tr => { const [n, m, f, c] = [...tr.querySelectorAll('input')].map(i => i.value); return { id: tr.dataset.id ? +tr.dataset.id : undefined, name: n, measurement: m, field: f, color: c, iob_id: tr.dataset.iob || null }; }) }); trs.forEach(tr => tr.remove()); $('#ct').insertAdjacentHTML('beforeend', saved.map(cr).join('')); flash($('#mC'), 'Gespeichert'); } catch (x) { flash($('#mC'), x.message); }
     if (id === 'saveN') try {
       const c = await api('/connection', { method: 'PUT', body: { url: $('#cUrl').value, org: $('#cOrg').value, bucket: $('#cBkt').value, token: $('#cTok').value } });
       $('#cTok').value = ''; $('#cTok').placeholder = c.tokenSet ? 'gespeichert, leer lassen zum Behalten' : 'noch kein Token';
@@ -395,9 +396,129 @@ async function viewAdmin() {
     } catch (x) { flash($('#mN'), x.message); }
     if (id === 'savePw') try { await api('/password', { method: 'PUT', body: { current: $('#pOld').value, password: $('#pNew').value } }); $('#pOld').value = $('#pNew').value = ''; flash($('#mW'), 'Passwort geändert'); } catch (x) { flash($('#mW'), x.message); }
     if (id === 'updNow') return updateNow(g);
+    if (id === 'iCopy' || id === 'iDl') try {
+      const r = await fetch('/api/iob/script?url=' + encodeURIComponent($('#iUrl').value.trim()));
+      const text = await r.text(); if (!r.ok) throw new Error((() => { try { return JSON.parse(text).error; } catch { return text; } })());
+      if (id === 'iDl') { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: 'text/javascript' })); a.download = 'solarpilot-bote.js'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); flash($('#mI'), 'Heruntergeladen'); }
+      else {
+        const t = $('#iTxt'); t.value = text; t.style.display = 'block'; t.select();
+        let ok = false; try { ok = document.execCommand('copy'); } catch { /* nicht erlaubt */ }
+        if (!ok && navigator.clipboard) try { await navigator.clipboard.writeText(text); ok = true; } catch { /* nur über https */ }
+        flash($('#mI'), ok ? 'Kopiert. In ioBroker in ein neues JavaScript einfügen.' : 'Kopieren ging nicht automatisch: Text unten markieren und kopieren.', 8000);
+        if (ok) t.style.display = 'none';
+      }
+    } catch (x) { flash($('#mI'), x.message, 8000); }
+    if (id === 'iKey') {
+      if (!b.dataset.sure) { b.dataset.sure = '1'; b.textContent = 'Wirklich? Altes Skript hört dann auf'; setTimeout(() => { if (b.isConnected) { delete b.dataset.sure; b.textContent = 'Neuen Schlüssel erzeugen'; } }, 6000); return; }
+      try { renderIob(await api('/iob/key', { method: 'POST', body: {} })); delete b.dataset.sure; b.textContent = 'Neuen Schlüssel erzeugen'; flash($('#mI'), 'Neuer Schlüssel erzeugt. Skript jetzt neu kopieren und in ioBroker ersetzen.', 10000); } catch (x) { flash($('#mI'), x.message); }
+    }
     if (id === 'chk') { $('#sch').textContent = 'Prüfe …'; try { const s = await api('/schema'); $('#sch').textContent = 'Erwartet: ' + s.expected.join(', ') + '\n\nGefunden:\n' + Object.entries(s.found).map(([m, f]) => m + ': ' + f.join(', ')).join('\n'); } catch (x) { $('#sch').textContent = x.message; } }
   };
 }
+// ---------- ioBroker (Einstellungen) ----------
+const sleep = ms => new Promise(ok => setTimeout(ok, ms));
+const dpCell = id => `<div class="dpid">${id ? esc(id) : '<span class="muted">– (eigene Quelle)</span>'}</div><button class="btn g sm" data-pick>Datenpunkt ${id ? 'ändern' : 'wählen'} …</button>`;
+async function iobCard(g) {
+  try { const i = await api('/iob'); if (g === gen) renderIob(i); } catch (x) { if (g === gen && $('#iobSt')) $('#iobSt').innerHTML = `<div class="err">${esc(x.message)}</div>`; }
+  if (g === gen) timers.push(setTimeout(() => iobCard(g), 10000));
+}
+function renderIob(i) {
+  const el = $('#iobSt'); if (!el) return;
+  const l = i.last, age = l ? Math.round((Date.now() - l.at) / 1000) : null, s = l?.stats;
+  let h = !l ? `<div class="warn">Das SolarPilot-Skript hat sich seit dem Start von SolarPilot (${dt(i.since)}) noch nicht gemeldet. Ist es in ioBroker eingerichtet und gestartet?</div>`
+    : age > 60 ? `<div class="warn">Letzte Meldung des Skripts vor ${Math.round(age / 60)} min. Läuft ioBroker und das Skript?</div>`
+    : `<p>Skript verbunden (letzte Meldung vor ${age} s).${s?.at ? ` Schreibt ${s.written} von ${s.total} Datenpunkten in die InfluxDB.` : ' Noch keine Werte geschrieben (es schreibt einmal pro Minute).'}</p>`;
+  if (l && l.version < i.scriptVersion) h += `<div class="warn">Es gibt eine neuere Version des Skripts. Bitte unten neu kopieren und in ioBroker ersetzen.</div>`;
+  if (s?.error) h += `<div class="err">${esc(s.error)}</div>`;
+  if (s?.skipped?.length) h += `<div class="muted">Übersprungen: ${s.skipped.map(esc).join('; ')}</div>`;
+  h += `<div class="muted" style="margin-top:4px">Geräteliste: ${i.candidatesAt ? 'Stand ' + dt(i.candidatesAt) : 'noch keine'} · Objektbaum: ${i.treeCount ? `${i.treeCount} Datenpunkte, Stand ${dt(i.treeAt)}` : 'noch keiner'}</div>`;
+  el.innerHTML = h;
+}
+function openModal(title, html) {
+  closeModal();
+  const m = document.createElement('div'); m.id = 'modal'; m.className = 'modal';
+  m.innerHTML = `<div class="card mbox"><div class="row" style="margin-bottom:8px"><div class="k" style="flex:1">${esc(title)}</div><button class="btn g" data-x>✕</button></div><div class="mb2">${html}</div></div>`;
+  m.onclick = e => { if (e.target === m || e.target.closest('[data-x]')) closeModal(); };
+  document.body.appendChild(m); document.body.style.overflow = 'hidden';
+  return m.querySelector('.mb2');
+}
+function closeModal() { $('#modal')?.remove(); document.body.style.overflow = ''; }
+const tableRows = () => [...$('#ct').querySelectorAll('tr')].slice(1);
+// Auswahlfenster: ioBroker sucht frisch nach Geräten, nichts ist vorab angehakt.
+async function deviceWindow(cr) {
+  const box = openModal('Geräte aus ioBroker', '<p class="muted">Frage ioBroker nach Geräten … (dauert bis zu 15 Sekunden)</p>');
+  let c, fresh = false;
+  try {
+    const { requested } = await api('/iob/scan', { method: 'POST', body: {} });
+    for (const until = Date.now() + 30e3; ;) {
+      c = await api('/iob/candidates'); if (!box.isConnected) return;
+      if (c.at && c.at >= requested) { fresh = true; break; }
+      if (Date.now() > until) break;
+      await sleep(1500);
+    }
+  } catch (x) { box.innerHTML = `<div class="err">${esc(x.message)}</div>`; return; }
+  const have = new Set(tableRows().flatMap(tr => [tr.dataset.iob, 'm:' + tr.querySelectorAll('input')[1].value]));
+  const list = c.list.map(x => ({ ...x, inTable: have.has(x.id) || have.has('m:' + x.m) }));
+  const dev = {}; list.forEach(x => { dev[x.device] = (dev[x.device] || 0) + 1; });
+  const label = x => dev[x.device] > 1 && x.name && x.name !== x.device ? `${x.device} ${x.name}` : (x.device || x.name || x.id);
+  const row = x => `<label class="cand${x.inTable ? ' off' : ''}"><input type="checkbox" value="${esc(x.id)}"${x.inTable ? ' checked disabled title="Schon dabei. Entfernen geht in der Verbraucher-Liste mit ✕."' : ''}><span class="cn"><b>${esc(label(x))}</b><br><span class="muted">${esc(x.id)}</span></span><span class="n">${x.offline ? '<span class="muted">offline</span>' : x.val == null ? '–' : num(x.val, 1) + ' W'}${x.inTable ? `<br><span class="muted">schon dabei${x.used ? ': ' + esc(x.used) : ''}</span>` : ''}</span></label>`;
+  const group = arr => { const by = {}; arr.forEach(x => { const a = x.id.split('.').slice(0, 2).join('.'); (by[a] ||= []).push(x); }); return Object.entries(by).sort().map(([a, xs]) => `<div class="k" style="margin:10px 0 2px">${esc(a)}</div>` + xs.sort((p, q) => label(p).localeCompare(label(q), 'de')).map(row).join('')).join(''); };
+  const sure = list.filter(x => x.sure), unsure = list.filter(x => !x.sure);
+  box.innerHTML = (fresh ? '' : `<div class="warn">ioBroker hat nicht geantwortet. Läuft das SolarPilot-Skript in ioBroker? ${c.at ? `Unten steht die Liste vom ${dt(c.at)}.` : ''}</div>`)
+    + (sure.length ? `<p class="muted">Gefunden: Datenpunkte, die ioBroker selbst als Leistung in Watt kennzeichnet. Anhaken, was du zusätzlich sehen willst. Schon vorhandene Geräte sind bereits angehakt.</p>${group(sure)}` : '<p class="muted">Keine Leistungs-Datenpunkte gefunden.</p>')
+    + (unsure.length ? `<details style="margin-top:12px"><summary class="muted">Unsichere Treffer (${unsure.length}): heißen nach Leistung, sind in ioBroker aber nicht so gekennzeichnet. Bitte genau prüfen.</summary>${group(unsure)}</details>` : '')
+    + `<p class="row" style="margin-top:12px"><button class="btn" id="cOk">Ausgewählte übernehmen</button><span class="muted">Danach Namen prüfen und „Speichern“ drücken.</span></p>`;
+  box.querySelector('#cOk').onclick = () => {
+    const pick = [...box.querySelectorAll('input:checked:not(:disabled)')].map(i => list.find(x => x.id === i.value));
+    const n0 = tableRows().length;
+    pick.forEach((x, k) => $('#ct').insertAdjacentHTML('beforeend', cr({ name: label(x), measurement: x.m, field: 'power', iob_id: x.id, color: CCOL[(n0 + k) % CCOL.length] })));
+    closeModal(); if (pick.length) flash($('#mC'), `${pick.length} Gerät(e) übernommen, bitte prüfen und speichern`, 8000);
+  };
+}
+// Objektbaum: Ebenen aufklappen oder suchen; nur Watt-Datenpunkte (oder ohne Einheit) sind wählbar.
+async function pickDatapoint(tr) {
+  const ins = tr.querySelectorAll('input'), foreign = !tr.dataset.iob && ins[1].value;
+  const box = openModal('Datenpunkt wählen', `${foreign ? '<div class="warn">Die Werte dieses Verbrauchers kommen bisher aus einer anderen Quelle (zum Beispiel einem eigenen Skript). Wählst du hier einen Datenpunkt, schreibt ab dann das SolarPilot-Skript in dieselbe Messreihe. Das andere Skript dann stoppen, sonst schreiben beide.</div>' : ''}
+    <input id="tq" placeholder="Suchen nach Name oder ID …" autocapitalize="off"><div id="tree" class="tree"><p class="muted">Lade …</p></div>
+    <p class="row"><button class="btn g" id="treeRe">Objektbaum neu einlesen</button><span id="mT" class="muted"></span></p>`);
+  const okUnit = u => u === 'W' || u === 'kW' || u === '';
+  const leaf = x => `<li><button class="leaf${okUnit(x.unit) ? '' : ' off'}" data-leaf='${esc(JSON.stringify(x))}'${okUnit(x.unit) ? '' : ' disabled title="Nur Datenpunkte in Watt"'}>${esc(x.id.split('.').pop())}${x.dev || x.name ? ` <span class="muted">${esc([x.dev, x.name].filter(Boolean).join(' · '))}</span>` : ''} <span class="muted">${esc(x.unit)}</span>${x.id === tr.dataset.iob ? ' ✓' : ''}</button></li>`;
+  const items = d => d.items.map(x => x.prefix ? `<li><button class="fold" data-p="${esc(x.prefix)}">▸ ${esc(x.label)} <span class="muted">${x.dev ? esc(x.dev) + ' ' : ''}(${x.count})</span></button><ul hidden></ul></li>` : leaf(x)).join('');
+  const root = async () => {
+    const d = await api('/iob/tree'); if (!box.isConnected) return;
+    box.querySelector('#tree').innerHTML = d.items.length ? `<ul>${items(d)}</ul>` : '<p class="muted">Noch kein Objektbaum da. Läuft das SolarPilot-Skript in ioBroker? Sonst „Objektbaum neu einlesen“ drücken.</p>';
+  };
+  // Aktuellen Datenpunkt aufgeklappt zeigen.
+  const openPath = async id => { if (!id) return; const parts = id.split('.'); for (let k = 2; k < parts.length; k++) { const b = box.querySelector(`[data-p="${CSS.escape(parts.slice(0, k).join('.') + '.')}"]`); if (b) await toggle(b, true); } };
+  const toggle = async (b, open) => {
+    const ul = b.nextElementSibling; if (open && !ul.hidden) return;
+    if (!ul.dataset.done) { ul.innerHTML = items(await api('/iob/tree?prefix=' + encodeURIComponent(b.dataset.p))); ul.dataset.done = '1'; }
+    ul.hidden = !ul.hidden; b.textContent = b.textContent.replace(/^[▸▾]/, ul.hidden ? '▸' : '▾');
+  };
+  try { await root(); await openPath(tr.dataset.iob); } catch (x) { box.querySelector('#tree').innerHTML = `<div class="err">${esc(x.message)}</div>`; }
+  let qt = 0;
+  box.querySelector('#tq').oninput = e => { clearTimeout(qt); qt = setTimeout(async () => {
+    const q = e.target.value.trim();
+    try { if (!q) return root(); const d = await api('/iob/tree?q=' + encodeURIComponent(q)); box.querySelector('#tree').innerHTML = d.items.length ? `<ul>${d.items.map(leaf).join('')}</ul>${d.more ? '<p class="muted">Nur die ersten 200 Treffer, bitte genauer suchen.</p>' : ''}` : '<p class="muted">Nichts gefunden.</p>'; } catch (x) { flash(box.querySelector('#mT'), x.message); }
+  }, 300); };
+  box.onclick = async e => {
+    const f = e.target.closest('.fold'), l = e.target.closest('.leaf');
+    if (f) return toggle(f).catch(x => flash(box.querySelector('#mT'), x.message));
+    if (l && !l.disabled) {
+      const x = JSON.parse(l.dataset.leaf);
+      tr.dataset.iob = x.id; tr.querySelector('.dp').innerHTML = dpCell(x.id);
+      if (!ins[1].value) ins[1].value = x.m; if (!ins[2].value) ins[2].value = 'power'; if (!ins[0].value) ins[0].value = x.dev || x.name || x.id;
+      closeModal(); flash($('#mC'), 'Datenpunkt geändert, bitte speichern', 8000);
+    }
+    if (e.target.id === 'treeRe') try {
+      const m = box.querySelector('#mT'); m.textContent = 'Warte auf ioBroker …';
+      const { requested } = await api('/iob/tree', { method: 'POST', body: {} });
+      for (const until = Date.now() + 60e3; Date.now() < until && box.isConnected;) { await sleep(2000); const i = await api('/iob'); if (i.treeAt >= requested) { await root(); return flash(m, `Neu eingelesen (${i.treeCount} Datenpunkte)`); } }
+      if (box.isConnected) flash(m, 'ioBroker hat nicht geantwortet. Läuft das SolarPilot-Skript?', 8000);
+    } catch (x) { flash(box.querySelector('#mT'), x.message); }
+  };
+}
+
 // ---------- Update (Einstellungen) ----------
 const dt = s => s ? new Date(s).toLocaleString('de-DE', { day: 'numeric', month: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : 'noch nie';
 async function updateCard(g) {
@@ -457,7 +578,7 @@ function viewLogin() {
 // ---------- Routing ----------
 const views = { '': viewHome, verbraucher: viewConsumers, finanzen: viewFinance, vergleich: viewCompare, preise: viewAdmin };
 async function route() {
-  clearTimers(); charts = []; gen++; main.onclick = null; main.onchange = null; tip.style.display = 'none';
+  clearTimers(); closeModal(); charts = []; gen++; main.onclick = null; main.onchange = null; tip.style.display = 'none';
   const h = location.hash.slice(1);
   $('#nav').innerHTML = [['', 'Übersicht'], ['verbraucher', 'Verbraucher'], ['finanzen', 'Finanzen'], ['vergleich', 'Vergleich'], ['preise', 'Einstellungen']].map(([k, v]) => `<a href="#${k}" class="${h === k ? 'on' : ''}">${v}</a>`).join('') + (me.admin ? '<a href="#" id="lo">Abmelden</a>' : '');
   if (me.setupNeeded) return viewSetup();
@@ -466,8 +587,26 @@ async function route() {
 }
 $('#nav').addEventListener('click', async e => { if (e.target.id === 'lo') { e.preventDefault(); await api('/logout', { method: 'POST' }); me.admin = false; location.hash = ''; route(); } });
 addEventListener('hashchange', route);
+// Scroll-Position je Ansicht merken (nur in diesem Tab) und nach dem Neuladen (F5) wiederherstellen, sobald die Seite hoch genug ist.
+const SCROLL = 'sp:scroll', scrollMap = () => { try { return JSON.parse(sessionStorage.getItem(SCROLL)) || {}; } catch { return {}; } };
+let scrollT = 0;
+addEventListener('scroll', () => { clearTimeout(scrollT); scrollT = setTimeout(() => { try { sessionStorage.setItem(SCROLL, JSON.stringify({ ...scrollMap(), [location.hash]: Math.round(scrollY) })); } catch { /* kein Speicher */ } }, 150); }, { passive: true });
+function restoreScroll() {
+  const y = scrollMap()[location.hash]; if (!y) return;
+  let stop = false; const cancel = () => { stop = true; };
+  ['wheel', 'touchstart', 'keydown', 'mousedown'].forEach(ev => addEventListener(ev, cancel, { once: true, passive: true }));
+  const until = Date.now() + 10000;
+  const tick = () => {
+    if (stop) return;
+    if (document.documentElement.scrollHeight - innerHeight >= y - 2) { scrollTo(0, y); if (Math.abs(scrollY - y) < 3) return; }
+    if (Date.now() < until) setTimeout(tick, 100);
+  };
+  tick();
+}
+if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
 me = await fetch('/api/me').then(r => r.json()).catch(() => ({ admin: false, loginRequired: true }));
 route();
+restoreScroll();
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js');
 
 // Vollbild-Knopf: nur wo der Browser es erlaubt (iPhone-Safari nicht).

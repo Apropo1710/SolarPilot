@@ -9,6 +9,7 @@ import { hashPassword, verifyHash, makeSession, verifySession, newSecret, makeLi
 import * as influx from './influx.js';
 import { rangeFor, localDate, makeBuilder, rollupMonths, dayStart, HISTORY_FROM } from './calc.js';
 import { createStore } from './store.js';
+import { createBridge } from './iobroker.js';
 
 const PUB = join(fileURLToPath(new URL('.', import.meta.url)), '..', 'public');
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon' };
@@ -28,7 +29,7 @@ function launcherLink() {
   });
 }
 
-export function createApp(cfg, { fetchHours = influx.hourly, fetchLast = influx.last, fetchSchema = influx.schema, fetchPlugs = influx.discoverPlugs, updater = launcherLink() } = {}) {
+export function createApp(cfg, { fetchHours = influx.hourly, fetchLast = influx.last, fetchSchema = influx.schema, updater = launcherLink() } = {}) {
   const db = openDb(cfg.dataDir);
   let secret = cfg.sessionSecret || getSetting(db, 'session_secret');
   if (!secret) { secret = newSecret(); setSetting(db, 'session_secret', secret); }
@@ -59,6 +60,7 @@ export function createApp(cfg, { fetchHours = influx.hourly, fetchLast = influx.
     applyConn(); cache.clear();
     return null;
   }
+  const bridge = createBridge(db, { ic, onConsumers: () => { refreshSeries(); cache.clear(); warm(); } });
   const stdPairs = () => Object.entries(ic.series).map(([k, x]) => ({ k, m: x.m, f: x.f }));
 
   const send = (res, code, body, headers = {}) => {
@@ -147,7 +149,7 @@ export function createApp(cfg, { fetchHours = influx.hourly, fetchLast = influx.
   }
 
   const validPrice = p => DATE.test(p.valid_from) && [p.buy_ct, p.base_eur_month].every(x => typeof x === 'number' && isFinite(x) && x >= 0);
-  const validCons = c => typeof c.name === 'string' && c.name.trim() && typeof c.measurement === 'string' && c.measurement && typeof c.field === 'string' && c.field && /^#[0-9a-fA-F]{6}$/.test(c.color || '#f59e0b');
+  const validCons = c => typeof c.name === 'string' && c.name.trim() && typeof c.measurement === 'string' && c.measurement && typeof c.field === 'string' && c.field && /^#[0-9a-fA-F]{6}$/.test(c.color || '#f59e0b') && (c.iob_id == null || c.iob_id === '' || (typeof c.iob_id === 'string' && c.iob_id.length < 300 && !/\s/.test(c.iob_id)));
 
   async function api(req, res, url) {
     const p = url.pathname, m = req.method;
@@ -169,6 +171,16 @@ export function createApp(cfg, { fetchHours = influx.hourly, fetchLast = influx.
       setSetting(db, 'admin_hash', hashPassword(b.password));
       return send(res, 200, { ok: true }, { 'Set-Cookie': cookieFor() });
     }
+    // Bote-Skript aus ioBroker: meldet sich mit eigenem Schlüssel statt Login.
+    if (p.startsWith('/api/bridge/')) {
+      if (m !== 'POST') return send(res, 405, { error: 'POST erwartet' });
+      if (!bridge.keyOk(req.headers['x-solarpilot-key'])) return send(res, 401, { error: 'Schlüssel falsch. Skript in SolarPilot neu herunterladen.' });
+      const b = await body(req);
+      if (p === '/api/bridge/poll') return send(res, 200, bridge.poll(b));
+      const fn = { '/api/bridge/candidates': bridge.candidates, '/api/bridge/tree': bridge.tree }[p];
+      if (!fn) return send(res, 404, { error: 'nicht gefunden' });
+      const err = fn(b); return err ? send(res, 400, { error: err }) : send(res, 200, { ok: true });
+    }
     if (p === '/api/logout' && m === 'POST') return send(res, 200, { ok: true }, { 'Set-Cookie': 'sp_session=; Path=/; HttpOnly; Max-Age=0' });
     const admin = isAdmin(req);
     if (p === '/api/me') return send(res, 200, { admin, loginRequired: !cfg.publicView, configured: hasPassword(), setupNeeded: !hasPassword(), tokenSet: !!ic.token, version: VERSION });
@@ -182,7 +194,21 @@ export function createApp(cfg, { fetchHours = influx.hourly, fetchLast = influx.
       if (!['day', 'week', 'month', 'year', 'all', 'custom'].includes(range)) return send(res, 400, { error: 'Zeitraum ungültig' });
       return send(res, 200, await rangeData(range, date, null, to));
     }
-    if (p === '/api/discover' && m === 'GET') return admin ? send(res, 200, await fetchPlugs(ic)) : send(res, 401, { error: 'Login nötig' });
+    if (p.startsWith('/api/iob')) {
+      if (!admin) return send(res, 401, { error: 'Login nötig' });
+      if (p === '/api/iob' && m === 'GET') return send(res, 200, bridge.info());
+      if (p === '/api/iob/candidates' && m === 'GET') return send(res, 200, bridge.candidateList());
+      if (p === '/api/iob/scan' && m === 'POST') return send(res, 200, { requested: bridge.requestScan() });
+      if (p === '/api/iob/tree' && m === 'POST') return send(res, 200, { requested: bridge.requestTree() });
+      if (p === '/api/iob/tree' && m === 'GET') return send(res, 200, bridge.browse(url.searchParams.get('prefix') || '', (url.searchParams.get('q') || '').trim().slice(0, 100)));
+      if (p === '/api/iob/key' && m === 'POST') { bridge.newKey(); return send(res, 200, bridge.info()); }
+      if (p === '/api/iob/script' && m === 'GET') {
+        const text = bridge.script(url.searchParams.get('url'));
+        if (!text) return send(res, 400, { error: 'Adresse muss mit http:// oder https:// beginnen, z. B. http://192.168.178.27:8090' });
+        return send(res, 200, text, { 'Content-Type': 'text/javascript; charset=utf-8', 'Content-Disposition': 'attachment; filename="solarpilot-bote.js"' });
+      }
+      return send(res, 404, { error: 'nicht gefunden' });
+    }
     if (p === '/api/update') {
       if (!admin) return send(res, 401, { error: 'Login nötig' });
       if (!updater) return send(res, 200, { enabled: false, running: VERSION });

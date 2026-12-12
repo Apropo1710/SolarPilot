@@ -36,7 +36,7 @@ jobs:
       - name: Paket bauen
         if: steps.v.outputs.neu == 'ja'
         run: |
-          tar --format=ustar --owner=0 --group=0 --sort=name -czf "solarpilot-$V.tar.gz" package.json src public
+          tar --format=ustar --owner=0 --group=0 --sort=name -czf "solarpilot-$V.tar.gz" package.json src public iobroker
           sha256sum "solarpilot-$V.tar.gz" > "solarpilot-$V.tar.gz.sha256"
       - name: Release anlegen
         if: steps.v.outputs.neu == 'ja'

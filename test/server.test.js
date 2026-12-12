@@ -9,7 +9,7 @@ import { loadConfig } from '../src/config.js';
 const cfg = loadConfig({ DATA_DIR: mkdtempSync(join(tmpdir(), 'sp-')), ADMIN_PASSWORD: 'geheim', INFLUX_TOKEN: 'x', PUBLIC_VIEW: '0' });
 const t = Date.UTC(2026, 11, 12, 10);
 const fakeHours = async (_c, pairs, _s, _e, onRow) => { for (const p of pairs) onRow(t, `${p.m}/${p.f}`, p.m === 'house' ? 2000 : p.f === 'import_power' ? 1000 : 500); };
-const { server, store } = createApp(cfg, { fetchHours: fakeHours, fetchLast: async () => [], fetchSchema: async () => ({}), fetchPlugs: async () => [{ measurement: 'shelly_x', name: 'Test' }] });
+const { server, store } = createApp(cfg, { fetchHours: fakeHours, fetchLast: async () => [], fetchSchema: async () => ({}) });
 await store.syncAll();
 await new Promise(r => server.listen(0, r));
 const base = `http://127.0.0.1:${server.address().port}`;
@@ -69,17 +69,10 @@ test('Rekorde-Endpunkt antwortet', async () => {
   assert.ok('day' in await r.json());
 });
 
-test('Steckdosen-Erkennung nur für Admin', async () => {
-  assert.equal((await fetch(base + '/api/discover')).status, 401);
-  const l = await fetch(base + '/api/login', { method: 'POST', headers: J, body: '{"password":"geheim"}' });
-  const r = await (await fetch(base + '/api/discover', { headers: { cookie: l.headers.get('set-cookie').split(';')[0] } })).json();
-  assert.equal(r[0].measurement, 'shelly_x');
-});
-
 const mk = (env, opts = {}) => {
   const dir = opts.dir || mkdtempSync(join(tmpdir(), 'sp-'));
   const c = loadConfig({ DATA_DIR: dir, ...env });
-  const a = createApp(c, { fetchHours: fakeHours, fetchLast: async () => [], fetchSchema: async () => ({ m: ['f'] }), fetchPlugs: async () => [] });
+  const a = createApp(c, { fetchHours: fakeHours, fetchLast: async () => [], fetchSchema: async () => ({ m: ['f'] }) });
   return new Promise(r => a.server.listen(0, () => r({ ...a, dir, c, b: `http://127.0.0.1:${a.server.address().port}` })));
 };
 const post = (b, path, body, headers = {}, method = 'POST') => fetch(b + path, { method, headers: { ...J, ...headers }, body: JSON.stringify(body) });
@@ -146,5 +139,62 @@ test('Passwort und Verbindung in den Einstellungen ändern, Token wird nie ausge
   assert.equal((await fetch(a.b + '/api/connection', { headers: H2 })).status, 200);
   assert.equal((await post(a.b, '/api/login', { password: 'eins-zwei' })).status, 401);
   assert.equal((await post(a.b, '/api/login', { password: 'neues-pw1' })).status, 200);
+  a.server.close();
+});
+
+test('ioBroker-Bote: Schlüssel, Geräteliste, Shelly-Zuordnung, Objektbaum, Skript', async () => {
+  const a = await mk({ ADMIN_PASSWORD: 'eins-zwei', INFLUX_TOKEN: 'tok1' });
+  const l = await post(a.b, '/api/login', { password: 'eins-zwei' });
+  const H = { cookie: l.headers.get('set-cookie').split(';')[0] };
+  await post(a.b, '/api/consumers', [{ name: 'Teich', measurement: 'shelly_shellyoutdoorsg3_Teich_1_Relay0', field: 'power' }, { name: 'Klima', measurement: 'custom_01', field: 'power' }], H, 'PUT');
+  assert.equal((await fetch(a.b + '/api/iob')).status, 401);
+  const info = await (await fetch(a.b + '/api/iob', { headers: H })).json();
+  assert.ok(info.key.length >= 20 && info.last === null);
+  assert.equal((await post(a.b, '/api/bridge/poll', {}, { 'X-SolarPilot-Key': 'falsch' })).status, 401);
+  const K = { 'X-SolarPilot-Key': info.key };
+  let pr = await (await post(a.b, '/api/bridge/poll', { version: 1 }, K)).json();
+  assert.equal(pr.influx.token, 'tok1');
+  assert.deepEqual(pr.points, []);
+  assert.equal(pr.tree, true); // Objektbaum fehlt -> einmal anfordern
+  // Geräteliste: Shelly wird dem alten Verbraucher zugeordnet (Verlauf bleibt), Klima bleibt unberührt.
+  const list = [{ id: 'shelly.0.shellyoutdoorsg3#Teich#1.Relay0.Power', device: 'Teich', unit: 'W', role: 'value.power', sure: true, val: 12.5 },
+    { id: 'zigbee.0.0x1234.load_power', device: 'Waschmaschine', unit: 'W', role: 'value.power', sure: true, val: 0 }, { id: 'bad id' }];
+  assert.equal((await post(a.b, '/api/bridge/candidates', { list }, K)).status, 200);
+  const cons = await (await fetch(a.b + '/api/consumers', { headers: H })).json();
+  assert.equal(cons[0].iob_id, 'shelly.0.shellyoutdoorsg3#Teich#1.Relay0.Power');
+  assert.equal(cons[1].iob_id, null);
+  const cl = await (await fetch(a.b + '/api/iob/candidates', { headers: H })).json();
+  assert.equal(cl.list.length, 2);
+  assert.equal(cl.list[0].used, 'Teich');
+  assert.equal(cl.list[1].m, 'iob_zigbee_0_0x1234_load_power');
+  // Scan-Wunsch wird genau einmal ans Skript gegeben.
+  await post(a.b, '/api/iob/scan', {}, H);
+  pr = await (await post(a.b, '/api/bridge/poll', { version: 1, stats: { at: 1, written: 1, total: 1, skipped: [], error: null } }, K)).json();
+  assert.equal(pr.scan, true);
+  assert.deepEqual(pr.points, [{ id: 'shelly.0.shellyoutdoorsg3#Teich#1.Relay0.Power', m: 'shelly_shellyoutdoorsg3_Teich_1_Relay0', f: 'power' }]);
+  assert.equal((await (await post(a.b, '/api/bridge/poll', { version: 1 }, K)).json()).scan, false);
+  // Objektbaum in zwei Paketen, Ebenen und Suche.
+  await post(a.b, '/api/bridge/tree', { part: 0, list: [{ id: 'zigbee.0.0x1234.load_power', name: 'Leistung', unit: 'W', role: 'value.power' }, { id: 'zigbee.0.0x1234.voltage', name: 'Spannung', unit: 'V', role: 'value.voltage' }] }, K);
+  await post(a.b, '/api/bridge/tree', { part: 1, last: true, list: [{ id: 'hm-rpc.0.ABC.2.POWER', name: 'Steckdose Keller', unit: 'W', role: 'value.power' }] }, K);
+  const top = await (await fetch(a.b + '/api/iob/tree', { headers: H })).json();
+  assert.deepEqual(top.items.map(x => [x.prefix, x.count]), [['hm-rpc.0.', 1], ['zigbee.0.', 2]]);
+  const lvl = await (await fetch(a.b + '/api/iob/tree?prefix=zigbee.0.0x1234.', { headers: H })).json();
+  assert.deepEqual(lvl.items.map(x => x.id), ['zigbee.0.0x1234.load_power', 'zigbee.0.0x1234.voltage']);
+  const found = await (await fetch(a.b + '/api/iob/tree?q=keller', { headers: H })).json();
+  assert.equal(found.items[0].id, 'hm-rpc.0.ABC.2.POWER');
+  assert.equal((await (await fetch(a.b + '/api/iob', { headers: H })).json()).treeCount, 3);
+  // Datenpunkt nachträglich ändern: Messreihe bleibt gleich.
+  const c2 = (await (await fetch(a.b + '/api/consumers', { headers: H })).json()).map(c => c.name === 'Teich' ? { ...c, iob_id: 'hm-rpc.0.ABC.2.POWER' } : c);
+  assert.equal((await post(a.b, '/api/consumers', c2, H, 'PUT')).status, 200);
+  pr = await (await post(a.b, '/api/bridge/poll', { version: 1 }, K)).json();
+  assert.deepEqual(pr.points, [{ id: 'hm-rpc.0.ABC.2.POWER', m: 'shelly_shellyoutdoorsg3_Teich_1_Relay0', f: 'power' }]);
+  // Skript mit Adresse und Schlüssel, nur für Admin.
+  assert.equal((await fetch(a.b + '/api/iob/script?url=http://nas:8090')).status, 401);
+  assert.equal((await fetch(a.b + '/api/iob/script?url=nas', { headers: H })).status, 400);
+  const js = await (await fetch(a.b + '/api/iob/script?url=http://nas:8090/', { headers: H })).text();
+  assert.ok(js.includes("const SOLARPILOT = 'http://nas:8090';") && js.includes(`const KEY = '${info.key}';`));
+  // Neuer Schlüssel: alter gilt nicht mehr.
+  await post(a.b, '/api/iob/key', {}, H);
+  assert.equal((await post(a.b, '/api/bridge/poll', {}, K)).status, 401);
   a.server.close();
 });
