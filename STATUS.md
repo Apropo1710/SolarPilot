@@ -52,6 +52,7 @@ Watchtower prüft alle 2 Minuten und aktualisiert automatisch (Nutzer verlangt a
 - Klimageräte-Kurven auf Plausibilität prüfen lassen.
 
 ## Sammelliste (gebündelt umsetzen, nicht einzeln pushen)
+- Energiefluss: Laufrichtung der Netz-Linie vertauscht (public/app.js, `flow()`: Pfad Netz hat `rev = net < 0`, muss `net > 0` sein: Bezug läuft vom Netz zum Haus-Knoten, Einspeisung zum Netz). Andere Linien geprüft, stimmen.
 - Vollbild-Knopf an/aus (Fullscreen API), damit Browserleiste verschwindet; auf Geräten ohne Unterstützung (iPhone-Safari) Knopf ausblenden. Läuft über http, kein HTTPS geplant (Nutzer 12.12.)
 - Hinweis „Verbraucher zusammen größer als Hausverbrauch … Rest auf 0 gesetzt“ ganz entfernen (Nutzer 12.12.: verwirrt nur; Rest bleibt still auf 0 begrenzt)
 - Passwort im Admin änderbar (aktuell nur Umgebungsvariable)
