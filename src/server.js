@@ -21,7 +21,7 @@ export function createApp(cfg, { fetchHours = influx.hourly, fetchLast = influx.
   if (getSetting(db, 'feed_ct') == null) { const last = getPrices(db).at(-1); if (last) setSetting(db, 'feed_ct', String(last.feed_ct)); }
   const settings = () => ({ feed_ct: Number(getSetting(db, 'feed_ct') ?? 0), invest_eur: getSetting(db, 'invest_eur') == null || getSetting(db, 'invest_eur') === '' ? null : Number(getSetting(db, 'invest_eur')) });
   const limiter = makeLimiter();
-  const cache = new Map();
+  const cache = new Map(), inflight = new Map();
   const ic = cfg.influx;
   const stdPairs = () => Object.entries(ic.series).map(([k, x]) => ({ k, m: x.m, f: x.f }));
 
@@ -45,8 +45,10 @@ export function createApp(cfg, { fetchHours = influx.hourly, fetchLast = influx.
     const now = Date.now();
     const key = JSON.stringify([range, date, r.gran, prices, consumers]);
     const hit = cache.get(key);
-    const past = r.stop < now - 36e5;
-    if (hit && now - hit.at < (past ? 3600e3 : 30e3)) return hit.val;
+    const past = r.stop < now - 36e5, slow = range === 'all' || range === 'year';
+    if (hit && now - hit.at < (past ? 3600e3 : slow ? 600e3 : 30e3)) return hit.val;
+    if (inflight.has(key)) return inflight.get(key);
+    const job = (async () => {
     const pairs = [...stdPairs(), ...consumers.map(c => ({ k: 'c' + c.id, m: c.measurement, f: c.field }))];
     const rows = await fetchHours(ic, pairs.map(p => ({ m: p.m, f: p.f })), new Date(r.start).toISOString(), new Date(Math.min(r.stop, now + 36e5)).toISOString());
     const keyToName = Object.fromEntries(pairs.map(p => [`${p.m}/${p.f}`, p.k]));
@@ -61,6 +63,9 @@ export function createApp(cfg, { fetchHours = influx.hourly, fetchLast = influx.
     cache.set(key, { at: now, val });
     if (cache.size > 200) cache.delete(cache.keys().next().value);
     return val;
+    })();
+    inflight.set(key, job);
+    try { return await job; } finally { inflight.delete(key); }
   }
 
   async function records() {
@@ -157,19 +162,21 @@ export function createApp(cfg, { fetchHours = influx.hourly, fetchLast = influx.
       await serveStatic(req, res, url.pathname);
     } catch (e) { send(res, 500, { error: e.message }); }
   });
-  return { server, db };
+  // Lange Auswertungen im Hintergrund vorwärmen, damit Finanzen und Vergleich sofort laden.
+  const warm = () => { const today = localDate(Date.now(), cfg.tz); records().catch(() => {}); rangeData('all', today).catch(() => {}); };
+  return { server, db, warm };
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const cfg = loadConfig();
   if (!cfg.adminPassword) console.warn('ADMIN_PASSWORD fehlt: Login nicht möglich.');
   if (!cfg.influx.token) console.warn('INFLUX_TOKEN fehlt: keine Daten.');
-  const { server, db } = createApp(cfg);
+  const { server, db, warm } = createApp(cfg);
   db.exec("UPDATE consumers SET measurement='custom_01', field='power' WHERE measurement='SENEC' AND field='custom_power_01'");
   db.exec("UPDATE consumers SET measurement='custom_02', field='power' WHERE measurement='SENEC' AND field='custom_power_02'");
   if (!getConsumers(db).length) setConsumers(db, [
     { name: 'Klima Büro', measurement: 'custom_01', field: 'power', color: '#f59e0b' },
     { name: 'Klima Schlafzimmer', measurement: 'custom_02', field: 'power', color: '#22d3ee' },
   ]);
-  server.listen(cfg.port, () => console.log(`SolarPilot läuft auf Port ${cfg.port}`));
+  server.listen(cfg.port, () => { console.log(`SolarPilot läuft auf Port ${cfg.port}`); setTimeout(warm, 5000); setInterval(warm, 540e3); });
 }
