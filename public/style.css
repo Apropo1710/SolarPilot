@@ -50,3 +50,20 @@ textarea#iTxt{width:100%;height:160px;background:var(--bg);color:var(--t);border
   table.rs td[data-l]::before{content:attr(data-l);display:block;color:var(--m);font-size:12px;margin-bottom:2px}
   .dpid{max-width:none}
 }
+
+.sec{display:grid;gap:14px}.sec[hidden]{display:none}
+#stabs{margin-bottom:0}#stabs button{padding:7px 13px}
+nav a svg{display:none;width:22px;height:22px}nav a span{display:inline}
+.cn{white-space:nowrap}.cn .dot,.cn .tg{display:none}
+@media(max-width:600px){
+  header{display:contents}
+  h1{padding:max(8px,env(safe-area-inset-top)) 14px 0;font-size:16px;flex:none}
+  nav{position:sticky;top:0;z-index:30;background:var(--bg);border-bottom:1px solid var(--line);padding:4px 4px 4px;padding-top:max(4px,env(safe-area-inset-top));flex-wrap:nowrap;gap:0;justify-content:space-around}
+  nav a{flex:1;display:flex;flex-direction:column;align-items:center;gap:2px;padding:6px 0;font-size:10px;min-width:0}
+  nav a svg{display:block}
+  #fs{position:absolute;top:6px;right:10px;width:30px;height:30px;font-size:15px}
+  body{position:relative}
+  #ct tr:not(.open) td:not(.cn){display:none}
+  #ct td.cn{display:flex!important;align-items:center;gap:8px}#ct td.cn .dot{display:inline-block;margin:0;flex:none}#ct td.cn input{flex:1}#ct td.cn .tg{display:inline-block;flex:none}#ct tr.open .tg{transform:rotate(180deg)}
+}
+#ct td.cn::before{display:none!important}

@@ -1,4 +1,4 @@
-# Status SolarPilot (Übergabe, Stand 12.12.2026 abends, Version 0.8.0)
+# Status SolarPilot (Übergabe, Stand 12.12.2026 abends, Version 0.9.0)
 
 Eigene Web-App als SOLECTRUS-Ersatz ohne Abo. Läuft beim Nutzer (Andreas) auf der Synology DS218+ (192.168.178.27:8090), Daten aus der InfluxDB der SOLECTRUS-Installation. Alles funktioniert nach einem schweren Zwischenfall am 12.12. (siehe Lehren).
 
@@ -24,6 +24,12 @@ Eigene Web-App als SOLECTRUS-Ersatz ohne Abo. Läuft beim Nutzer (Andreas) auf d
 - Diagramm-Infofenster (`lineChart` in `app.js`): Antippen setzt eine Markierung, das Fenster (`.ci`) bleibt, bis woanders getippt wird (globaler `pointerdown`-Listener), zeigt nur Reihen mit gerundetem Wert ≠ 0 (absteigend sortiert) und liegt oben auf der dem Finger gegenüberliegenden Seite. Maus: Fenster folgt der Maus und geht beim Verlassen weg.
 - Breite Tabellen: Jahresvergleich am Handy (≤ 600 px) als Karten je Kennzahl mit den Jahren untereinander (`.mob`), am PC Tabelle (`table.pc`). Einstellungen und Rekorde: CSS-Klasse `rs` stapelt Zeilen am Handy (Beschriftung über `data-l`). Lokal bei 390 px in Chrome geprüft, kein seitliches Scrollen. Auf dem echten Handy ungetestet.
 - Bitwarden: Login und Ersteinrichtung haben Feld `username` = admin (`autocomplete=username`), Passwort ändern ist ein Formular mit unsichtbarem Benutzernamen und `new-password`; Token-Felder tragen `data-bwignore`, damit Bitwarden dort nichts anbietet. Ob Bitwarden auf dem Handy wirklich ausfüllt/speichert, ist ungetestet (Nutzer-Tipp: Eintrag braucht URI http://192.168.178.27:8090).
+
+## Einstellungen, Menüleiste (seit 0.9.0)
+- Einstellungen in vier Reiter (Preise, Verbraucher, Datenquelle, Zugang; gewählter Reiter in `localStorage` `spTab`). Verbraucher am Handy als einzeilige Karten (Farbpunkt, Name, Pfeil), Details klappen auf (`tr.open`); am PC weiter Tabelle. Aktueller Wert je Verbraucher wurde NICHT eingebaut (Live-API liefert nur feste Größen).
+- Ein Token: Einstellungen → Datenquelle → Token (liest und schreibt). `PUT /api/connection` mit neuem Token löscht `iob_write_token`. Der getrennte Schreib-Token bleibt unter „Erweitert“ (Rückfall, falls der Token nur lesen darf; Skript nimmt `iob_write_token || influx_token`). Bestehender Schreib-Token läuft unverändert weiter.
+- Menüleiste (`nav`) bleibt am Handy beim Scrollen oben (`header{display:contents}` + sticky), mit SVG-Icons und kleiner Beschriftung; am PC Text wie vorher.
+- Jahresvergleich: Wenn das laufende Jahr vorzeitig grün wird, ist das beste ganze Jahr nicht zusätzlich grün (`hl` in `yearTable`).
 
 ## ioBroker-Anbindung (seit 0.7.0)
 - SolarPilot fragt ioBroker nie selbst ab (keine ioBroker-IP nötig, kein REST-Adapter). Das Skript `iobroker/solarpilot-bote.js` läuft im JavaScript-Adapter und meldet sich alle 10 s per `POST /api/bridge/poll` (Kopfzeile `X-SolarPilot-Key`, Schlüssel in `settings.iob_key`, in den Einstellungen neu erzeugbar). Antwort: InfluxDB-Zugang (Token aus SolarPilot, im Skript optional `INFLUX_TOKEN` überschreibbar), gewählte Datenpunkte (`consumers.iob_id` → Measurement/Feld), Wünsche `scan`/`tree`. Das Skript schreibt jede Minute selbst in die InfluxDB (läuft also weiter, wenn SolarPilot kurz weg ist; nach ioBroker-Neustart braucht es SolarPilot einmal).
@@ -78,8 +84,6 @@ Updates holt SolarPilot selbst (Einstellungen → Update), kein Watchtower mehr.
 - Klimageräte-Kurven auf Plausibilität prüfen lassen.
 
 ## Sammelliste (gebündelt umsetzen, nicht einzeln pushen)
-- Jahresvergleich (Wunsch 12.12.): Übertrifft das laufende Jahr schon alle ganzen Jahre, nur das laufende Jahr grün, nicht zusätzlich das beste ganze Jahr (aktuell bei Erzeugung 2025 und 2026 beide grün; Logik `early` in `yearTable`).
-- Navigation am Handy (Wunsch 12.12.): statt Nach-oben-Pfeil Menüleiste, die beim Scrollen oben stehen bleibt (kompakt, einzeilig, ggf. seitlich wischbar). Nutzer einverstanden (12.12.), am Handy erkennbare Icons statt Text (Icon mit sehr kleiner Beschriftung oder nur Icon, aktiver Punkt hervorgehoben), am PC Text behalten.
 - Zähler-Verbraucher (kWh statt W)
 - Strompreisbremse optional
 - Live per Server-Push statt Abfrage alle 10 s (optional)

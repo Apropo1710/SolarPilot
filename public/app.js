@@ -319,11 +319,12 @@ function yearTable(r) {
   const best = (k, dir) => { const v = full.map(c => c.t[k]).filter(x => x != null); return dir && v.length > 1 ? (dir === 'max' ? Math.max(...v) : Math.min(...v)) : null; };
   // Laufendes Jahr schon vor Jahresende grün, wenn es bei "mehr ist besser" die besten ganzen Jahre bereits übertrifft.
   const early = (k, dir, c, v) => c.partialNow && dir === 'max' && v != null && full.length > 0 && v > Math.max(...full.map(x => x.t[k]).filter(x => x != null)) && ['pv', 'export', 'feed', 'saving', 'benefit'].includes(k);
+  const hl = (k, dir, c, v, b) => early(k, dir, c, v) || (b != null && c.complete && v === b && !cols.some(x => early(k, dir, x, x.t[k])));
   const label = mode === 'same' ? `Jan bis ${MONTHS[done - 1]}` : 'ganze Jahre';
   el.innerHTML = `<div class="seg"><div class="k" style="margin-right:8px">Jahre im Vergleich</div><button data-y="full" class="${mode === 'full' ? 'on' : ''}">Ganze Jahre</button>${done > 0 ? `<button data-y="same" class="${mode === 'same' ? 'on' : ''}">Gleicher Zeitraum (Jan bis ${MONTHS[done - 1]})</button>` : ''}</div>
     <table class="pc"><tr><th></th>${cols.map(c => `<th class="n">${c.y}${c.note ? `<br><span class="muted">${c.note}</span>` : ''}</th>`).join('')}</tr>
-    ${rows.map(([n, k, f, dir]) => { const b = best(k, dir); return `<tr><td>${n}</td>${cols.map(c => { const v = c.t[k]; return `<td class="n${(b != null && c.complete && v === b) || early(k, dir, c, v) ? ' best' : ''}">${v == null ? '–' : f(v)}</td>`; }).join('')}</tr>`; }).join('')}</table>
-    <div class="mob">${rows.map(([n, k, f, dir]) => { const b = best(k, dir); return `<div class="mc"><div class="k">${n}</div>${cols.map(c => { const v = c.t[k]; return `<div class="ml${(b != null && c.complete && v === b) || early(k, dir, c, v) ? ' best' : ''}"><span>${c.y}${c.note ? ` <span class="muted">${c.note}</span>` : ''}</span><span class="n">${v == null ? '–' : f(v)}</span></div>`; }).join('')}</div>`; }).join('')}</div>
+    ${rows.map(([n, k, f, dir]) => { const b = best(k, dir); return `<tr><td>${n}</td>${cols.map(c => { const v = c.t[k]; return `<td class="n${hl(k, dir, c, v, b) ? ' best' : ''}">${v == null ? '–' : f(v)}</td>`; }).join('')}</tr>`; }).join('')}</table>
+    <div class="mob">${rows.map(([n, k, f, dir]) => { const b = best(k, dir); return `<div class="mc"><div class="k">${n}</div>${cols.map(c => { const v = c.t[k]; return `<div class="ml${hl(k, dir, c, v, b) ? ' best' : ''}"><span>${c.y}${c.note ? ` <span class="muted">${c.note}</span>` : ''}</span><span class="n">${v == null ? '–' : f(v)}</span></div>`; }).join('')}</div>`; }).join('')}</div>
     <div class="muted" style="margin-top:6px">Grün = bestes Jahr (${label}), nur unter Jahren mit vollständigem Zeitraum. Das laufende Jahr wird bei Erzeugung, Einspeisung, Vergütung, Ersparnis und Nutzen schon grün, sobald es alle ganzen Vorjahre übertrifft. Kosten mit den damals gültigen Preisen gerechnet, ohne Grundpreis.</div>`;
   el.querySelector('.seg').onclick = e => { const b = e.target.closest('button'); if (b) { ymode = b.dataset.y; yearTable(r); } };
 }
@@ -349,33 +350,36 @@ async function viewAdmin() {
   const g = gen;
   if (!me.admin) return viewLogin();
   const [prices, cons, st, cn] = await Promise.all([api('/prices'), api('/consumers'), api('/settings'), api('/connection')]); if (g !== gen) return;
-  main.innerHTML = `<div class="card tbl"><div class="k">Preis-Zeiträume</div><p class="muted">Jede Stunde wird mit dem Preis gerechnet, der an diesem Tag gültig war. Ein Eintrag gilt, bis ein neuerer beginnt. Preise brutto eintragen (inklusive 19 % USt), so wie sie ein Privatkunde zahlt. Eventuelle Stromsteuer zum Arbeitspreis dazurechnen.</p>
+  const TABS = [['preise', 'Preise'], ['geraete', 'Verbraucher'], ['quelle', 'Datenquelle'], ['zugang', 'Zugang']];
+  main.innerHTML = `<div class="seg" id="stabs">${TABS.map(([k, v]) => `<button data-t="${k}">${v}</button>`).join('')}</div><div class="sec" data-s="preise"><div class="card tbl"><div class="k">Preis-Zeiträume</div><p class="muted">Jede Stunde wird mit dem Preis gerechnet, der an diesem Tag gültig war. Ein Eintrag gilt, bis ein neuerer beginnt. Preise brutto eintragen (inklusive 19 % USt), so wie sie ein Privatkunde zahlt. Eventuelle Stromsteuer zum Arbeitspreis dazurechnen.</p>
     <table id="pt" class="rs"><tr><th>Gültig ab</th><th>Bezug ct/kWh</th><th>Grundpreis €/Monat</th><th></th></tr></table>
     <p><label class="muted"><input type="checkbox" id="net" style="width:auto;min-width:0"> Die eingegebenen Werte sind netto (19 % USt wird beim Speichern aufgeschlagen)</label></p>
     <p class="row"><button class="btn g" id="addP">+ Zeitraum</button><button class="btn" id="saveP">Speichern</button><span id="mP" class="muted"></span></p></div>
     <div class="card tbl"><div class="k">Allgemein</div><table class="rs"><tr><td>Einspeisevergütung ct/kWh</td><td><input id="feed" inputmode="decimal" value="${st.feed_ct}"></td></tr><tr><td>Anschaffungskosten der Anlage € (optional, für die Amortisation)</td><td><input id="inv" inputmode="decimal" value="${st.invest_eur ?? ''}"></td></tr></table>
     <p class="row"><button class="btn" id="saveS">Speichern</button><span id="mS" class="muted"></span></p></div>
-    <div class="card tbl"><div class="k">Verbraucher</div><p class="muted">Steckdosen und andere messende Geräte aus ioBroker: <b>„Geräte suchen“</b> drücken und die gewünschten anhaken. Mit „Datenpunkt ändern“ wählst du im ioBroker-Objektbaum einen anderen Datenpunkt, der bisherige Verlauf bleibt erhalten. Danach immer <b>„Speichern“</b>, ohne Speichern wird nichts übernommen. „Rest vom Haus“ wird automatisch berechnet. Voraussetzung ist das SolarPilot-Skript in ioBroker (siehe ioBroker-Anbindung unten).</p>
+    </div><div class="sec" data-s="geraete"><div class="card tbl"><div class="k">Verbraucher</div><p class="muted">Steckdosen und andere messende Geräte aus ioBroker: <b>„Geräte suchen“</b> drücken und die gewünschten anhaken. Mit „Datenpunkt ändern“ wählst du im ioBroker-Objektbaum einen anderen Datenpunkt, der bisherige Verlauf bleibt erhalten. Danach immer <b>„Speichern“</b>, ohne Speichern wird nichts übernommen. „Rest vom Haus“ wird automatisch berechnet. Voraussetzung ist das SolarPilot-Skript in ioBroker (siehe ioBroker-Anbindung unten).</p>
     <table id="ct" class="rs"><tr><th>Name</th><th>ioBroker-Datenpunkt</th><th>Messreihe</th><th>Feld</th><th>Farbe</th><th></th></tr></table>
     <p class="row"><button class="btn g" id="disc">Geräte suchen …</button><button class="btn g" id="addC">+ Verbraucher von Hand</button><button class="btn" id="saveC">Speichern</button><span id="mC" class="muted"></span></p></div>
-    <div class="card" id="iob"><div class="k">ioBroker-Anbindung</div><div id="iobSt" class="muted">Lade …</div>
+    </div><div class="sec" data-s="quelle"><div class="card" id="iob"><div class="k">ioBroker-Anbindung</div><div id="iobSt" class="muted">Lade …</div>
     <p class="muted">Das SolarPilot-Skript läuft in ioBroker (JavaScript-Adapter). Es meldet sich von selbst bei SolarPilot, schreibt die Werte der ausgewählten Geräte jede Minute in die InfluxDB und liefert die Geräteliste und den Objektbaum. Eine ioBroker-Adresse braucht SolarPilot deshalb nicht. Einrichten: Skript kopieren oder herunterladen, in ioBroker unter <b>Skripte</b> ein neues JavaScript anlegen, alles hineinkopieren, speichern und starten. Das alte Skript „Shelly-Steckdosen → SolarPilot“ danach stoppen.</p>
     <table class="rs"><tr><td>Adresse von SolarPilot, wie ioBroker sie erreicht</td><td><input id="iUrl" autocapitalize="off"></td></tr>
-    <tr><td>Schreib-Token für die InfluxDB (nur nötig, wenn oben „InfluxDB 403“ steht, z. B. der Token aus dem alten Shelly-Skript)</td><td><input id="iTok" type="password" autocomplete="off" data-bwignore="true" data-1p-ignore data-lpignore="true"><div class="row" style="margin-top:6px"><button class="btn g sm" id="iTokS">Token speichern</button><button class="btn g sm" id="iTokC">Eigenen Token entfernen</button></div></td></tr></table>
+    </table>
     <p class="row"><button class="btn" id="iCopy">Skript kopieren</button><button class="btn g" id="iDl">Skript herunterladen</button><button class="btn g" id="iKey">Neuen Schlüssel erzeugen</button><span id="mI" class="muted"></span></p>
     <textarea id="iTxt" readonly style="display:none"></textarea></div>
-    <div class="card tbl"><div class="k">Zugang und Datenquelle</div><p class="muted">Hier stehen die Zugangsdaten zur InfluxDB. Sie werden in SolarPilot gespeichert (nicht mehr im Compose-Projekt). Den Token zeigt SolarPilot nie an; Feld leer lassen = bisherigen Token behalten. Adresse nur ändern, wenn sich die InfluxDB selbst geändert hat (gleiche Daten).</p>
+    <div class="card tbl"><div class="k">Datenquelle (InfluxDB)</div><p class="muted">Hier stehen die Zugangsdaten zur InfluxDB. Sie werden in SolarPilot gespeichert. <b>Ein Token für alles:</b> SolarPilot liest damit die Messwerte, und das ioBroker-Skript schreibt damit die Geräte. Er braucht deshalb Lese- und Schreibrecht auf den Bucket (in InfluxDB: Load Data → API Tokens). Den Token zeigt SolarPilot nie an; Feld leer lassen = bisherigen behalten. Adresse nur ändern, wenn sich die InfluxDB selbst geändert hat.</p>
     <table class="rs"><tr><td>InfluxDB-Adresse</td><td><input id="cUrl" value="${esc(cn.url)}" autocapitalize="off"></td></tr><tr><td>Organisation</td><td><input id="cOrg" value="${esc(cn.org)}" autocapitalize="off"></td></tr><tr><td>Bucket</td><td><input id="cBkt" value="${esc(cn.bucket)}" autocapitalize="off"></td></tr><tr><td>Token</td><td><input id="cTok" type="password" autocomplete="off" data-bwignore="true" data-1p-ignore data-lpignore="true" placeholder="${cn.tokenSet ? 'gespeichert, leer lassen zum Behalten' : 'noch kein Token'}"></td></tr></table>
     <p class="row"><button class="btn" id="saveN">Speichern und testen</button><span id="mN" class="muted"></span></p>
-    <form id="pwf" method="post" action="#"><div class="k" style="margin-top:14px">Passwort ändern</div>
+    <details style="margin-top:10px"><summary class="muted">Erweitert: getrennter Schreib-Token</summary><p class="muted">Nur nötig, wenn der Token oben nur lesen darf. Dieser Token wird dann nur vom ioBroker-Skript zum Schreiben benutzt. Wer oben einen neuen Token speichert, ersetzt damit einen alten Schreib-Token automatisch.</p>
+    <input id="iTok" type="password" autocomplete="off" data-bwignore="true" data-1p-ignore data-lpignore="true"><div class="row" style="margin-top:6px"><button class="btn g sm" id="iTokS">Schreib-Token speichern</button><button class="btn g sm" id="iTokC">Entfernen</button></div></details></div>
+    <div class="card"><div class="k">Datenquelle prüfen</div><p class="muted">Nur zur Fehlersuche: zeigt, welche Messreihen in der InfluxDB liegen. Für die Steckdosen nicht nötig.</p><button class="btn g" id="chk">Prüfen</button><pre id="sch" class="muted" style="white-space:pre-wrap"></pre></div></div>
+    <div class="sec" data-s="zugang"><div class="card tbl"><form id="pwf" method="post" action="#"><div class="k">Passwort ändern</div>
     <input type="text" name="username" value="admin" autocomplete="username" class="vh" tabindex="-1" aria-hidden="true">
     <table class="rs"><tr><td>Aktuelles Passwort</td><td><input id="pOld" name="current-password" type="password" autocomplete="current-password"></td></tr><tr><td>Neues Passwort (mind. 6 Zeichen)</td><td><input id="pNew" name="new-password" type="password" autocomplete="new-password"></td></tr></table>
     <p class="row"><button class="btn" id="savePw" type="submit">Passwort ändern</button><span id="mW" class="muted"></span></p></form></div>
-    <div class="card" id="upd"><div class="k">Update</div><p class="muted">Lade …</p></div>
-    <div class="card"><div class="k">Datenquelle prüfen</div><p class="muted">Nur zur Fehlersuche: zeigt, welche Messreihen in der InfluxDB liegen. Für die Steckdosen nicht nötig.</p><button class="btn g" id="chk">Prüfen</button><pre id="sch" class="muted" style="white-space:pre-wrap"></pre></div>`;
+    <div class="card" id="upd"><div class="k">Update</div><p class="muted">Lade …</p></div></div>`;
   updateCard(g); iobCard(g); $('#iUrl').value = location.origin;
   const pr = (p = {}) => `<tr><td data-l="Gültig ab"><input type="date" value="${esc(p.valid_from || '')}"></td><td data-l="Bezug ct/kWh"><input inputmode="decimal" value="${p.buy_ct ?? ''}"></td><td data-l="Grundpreis €/Monat"><input inputmode="decimal" value="${p.base_eur_month ?? ''}"></td><td><button class="btn g">✕</button></td></tr>`;
-  const cr = (c = {}) => `<tr data-id="${c.id || ''}" data-iob="${esc(c.iob_id || '')}"><td data-l="Name"><input value="${esc(c.name || '')}"></td><td class="dp" data-l="ioBroker-Datenpunkt">${dpCell(c.iob_id)}</td><td data-l="Messreihe"><input value="${esc(c.measurement || '')}"></td><td data-l="Feld"><input value="${esc(c.field || '')}" style="min-width:60px"></td><td data-l="Farbe"><input type="color" value="${esc(c.color || '#f59e0b')}"></td><td><button class="btn g">✕</button></td></tr>`;
+  const cr = (c = {}) => `<tr data-id="${c.id || ''}" data-iob="${esc(c.iob_id || '')}"><td class="cn" data-l="Name"><span class="dot" style="background:${esc(c.color || '#f59e0b')}"></span><input value="${esc(c.name || '')}"><button type="button" class="btn g sm tg" title="Details">▾</button></td><td class="dp" data-l="ioBroker-Datenpunkt">${dpCell(c.iob_id)}</td><td data-l="Messreihe"><input value="${esc(c.measurement || '')}"></td><td data-l="Feld"><input value="${esc(c.field || '')}" style="min-width:60px"></td><td data-l="Farbe"><input type="color" value="${esc(c.color || '#f59e0b')}"></td><td><button class="btn g">✕</button></td></tr>`;
   $('#pt').insertAdjacentHTML('beforeend', prices.map(pr).join('')); $('#ct').insertAdjacentHTML('beforeend', cons.map(cr).join(''));
   const dec = s => Number(String(s).replace(',', '.')), r4 = v => Math.round(v * 1e4) / 1e4;
   // Preis-Zeilen nach Datum sortieren (Zeilen ohne Datum ans Ende).
@@ -384,15 +388,20 @@ async function viewAdmin() {
     rows.sort((a, b) => (a.querySelector('input').value || '9999').localeCompare(b.querySelector('input').value || '9999')).forEach(r => t.appendChild(r));
   };
   $('#pwf').onsubmit = e => e.preventDefault();
+  const tab = k => { try { localStorage.setItem('spTab', k); } catch { /* egal */ } main.querySelectorAll('.sec').forEach(x => x.hidden = x.dataset.s !== k); main.querySelectorAll('#stabs button').forEach(x => x.classList.toggle('on', x.dataset.t === k)); };
+  tab(TABS.some(([k]) => k === localStorage.getItem('spTab')) ? localStorage.getItem('spTab') : 'preise');
   main.onchange = async e => {
     if (e.target.type === 'date' && e.target.closest('#pt')) sortPrices();
+    if (e.target.type === 'color' && e.target.closest('#ct')) e.target.closest('tr').querySelector('.dot').style.background = e.target.value;
     if (e.target.id === 'updAuto') try { renderUpdate(await api('/update', { method: 'POST', body: { action: 'auto', auto: e.target.checked } })); flash($('#mU'), 'Gespeichert'); } catch (x) { flash($('#mU'), x.message); }
   };
   main.onclick = async e => {
     const id = e.target.id, b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.t) return tab(b.dataset.t);
+    if (b.classList.contains('tg')) return b.closest('tr').classList.toggle('open');
     if (b.textContent === '✕') return b.closest('tr').remove();
     if (id === 'addP') $('#pt').insertAdjacentHTML('beforeend', pr({ valid_from: new Date().toLocaleDateString('sv-SE') }));
-    if (id === 'addC') $('#ct').insertAdjacentHTML('beforeend', cr({ measurement: '', field: 'power', color: CCOL[($('#ct').rows.length - 1) % CCOL.length] }));
+    if (id === 'addC') { $('#ct').insertAdjacentHTML('beforeend', cr({ measurement: '', field: 'power', color: CCOL[($('#ct').rows.length - 1) % CCOL.length] })); $('#ct').rows[$('#ct').rows.length - 1].classList.add('open'); }
     if (b.dataset.pick != null) return pickDatapoint(b.closest('tr'), cr);
     if (id === 'saveP') try {
       const f = $('#net').checked ? 1.19 : 1;
@@ -455,7 +464,7 @@ function renderIob(i) {
   if (s?.skipped?.length) h += `<div class="muted">Übersprungen: ${s.skipped.map(esc).join('; ')}</div>`;
   h += `<div class="muted" style="margin-top:4px">Geräteliste: ${i.candidatesAt ? 'Stand ' + dt(i.candidatesAt) : 'noch keine'} · Objektbaum: ${i.treeCount ? `${i.treeCount} Datenpunkte, Stand ${dt(i.treeAt)}` : 'noch keiner'}</div>`;
   el.innerHTML = h;
-  const t = $('#iTok'); if (t) t.placeholder = i.writeTokenSet ? 'eigener Token gespeichert, leer lassen zum Behalten' : 'nicht gesetzt (SolarPilot-Token wird genommen)';
+  const t = $('#iTok'); if (t) t.placeholder = i.writeTokenSet ? 'Schreib-Token gespeichert, leer lassen zum Behalten' : 'nicht gesetzt (Token von oben wird genommen)';
 }
 function openModal(title, html) {
   closeModal();
@@ -604,12 +613,14 @@ const views = { '': viewHome, verbraucher: viewConsumers, finanzen: viewFinance,
 async function route() {
   clearTimers(); closeModal(); charts = []; gen++; main.onclick = null; main.onchange = null;
   const h = location.hash.slice(1);
-  $('#nav').innerHTML = [['', 'Übersicht'], ['verbraucher', 'Verbraucher'], ['finanzen', 'Finanzen'], ['vergleich', 'Vergleich'], ['preise', 'Einstellungen']].map(([k, v]) => `<a href="#${k}" class="${h === k ? 'on' : ''}">${v}</a>`).join('') + (me.admin ? '<a href="#" id="lo">Abmelden</a>' : '');
+  const ICON = { '': '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>', verbraucher: '<path d="M9 2v6M15 2v6M6 8h12v4a6 6 0 0 1-12 0zM12 18v4"/>', finanzen: '<circle cx="12" cy="12" r="9"/><path d="M15.5 8.5a4 4 0 1 0 0 7M7 10.5h6M7 13.5h6"/>', vergleich: '<path d="M3 3v18h18M7 15l4-5 3 3 5-7"/>', preise: '<path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/>', lo: '<path d="M9 21H5V3h4M16 17l5-5-5-5M21 12H9"/>' };
+  const ni = (k, v, extra = '') => `<a href="#${k === 'lo' ? '' : k}" class="${h === k ? 'on' : ''}"${extra}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ICON[k]}</svg><span>${v}</span></a>`;
+  $('#nav').innerHTML = [['', 'Übersicht'], ['verbraucher', 'Verbraucher'], ['finanzen', 'Finanzen'], ['vergleich', 'Vergleich'], ['preise', 'Einstellungen']].map(([k, v]) => ni(k, v)).join('') + (me.admin ? ni('lo', 'Abmelden', ' id="lo"') : '');
   if (me.setupNeeded) return viewSetup();
   if (!me.admin && me.loginRequired && h !== 'preise') return viewLogin();
   (views[h] || viewHome)();
 }
-$('#nav').addEventListener('click', async e => { if (e.target.id === 'lo') { e.preventDefault(); await api('/logout', { method: 'POST' }); me.admin = false; location.hash = ''; route(); } });
+$('#nav').addEventListener('click', async e => { if (e.target.closest('#lo')) { e.preventDefault(); await api('/logout', { method: 'POST' }); me.admin = false; location.hash = ''; route(); } });
 addEventListener('hashchange', route);
 // Scroll-Position je Ansicht merken (nur in diesem Tab) und nach dem Neuladen (F5) wiederherstellen, sobald die Seite hoch genug ist.
 const SCROLL = 'sp:scroll', scrollMap = () => { try { return JSON.parse(sessionStorage.getItem(SCROLL)) || {}; } catch { return {}; } };

@@ -56,7 +56,7 @@ export function createApp(cfg, { fetchHours = influx.hourly, fetchLast = influx.
     if (!/^https?:\/\/[^\s/]+/.test(url)) return 'Adresse muss mit http:// oder https:// beginnen';
     if (!org || !bucket) return 'Organisation und Bucket dürfen nicht leer sein';
     setSetting(db, 'influx_url', url); setSetting(db, 'influx_org', org); setSetting(db, 'influx_bucket', bucket);
-    if (token) setSetting(db, 'influx_token', token);
+    if (token) { setSetting(db, 'influx_token', token); bridge.setWriteToken(''); } // ein neuer gemeinsamer Token ersetzt einen alten Schreib-Token
     applyConn(); cache.clear();
     return null;
   }
