@@ -20,8 +20,8 @@ export function loadConfig(e = env) {
     influx: {
       url: (e.INFLUX_URL || 'http://192.168.178.27:8086').replace(/\/$/, ''),
       token: e.INFLUX_TOKEN || '',
-      org: e.INFLUX_ORG || 'solectrus',
-      bucket: e.INFLUX_BUCKET || 'solectrus',
+      org: e.INFLUX_ORG || '',
+      bucket: e.INFLUX_BUCKET || '',
       series: Object.fromEntries(Object.entries({ ...DEFAULT_SERIES, ...(e.INFLUX_SERIES ? JSON.parse(e.INFLUX_SERIES) : {}) }).map(([k, v]) => [k, split(v)])),
     },
     adminPassword: e.ADMIN_PASSWORD || '',

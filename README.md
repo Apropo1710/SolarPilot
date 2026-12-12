@@ -1,9 +1,9 @@
 # SolarPilot
 
-Eigene Web-App als Ersatz für SOLECTRUS, ohne Abo: PV, Akku, Netz und Verbraucher mit Statistiken und Kosten.
+Eigene Web-App ohne Abo: PV, Akku, Netz und Verbraucher mit Statistiken und Kosten.
 Läuft als ein Container auf der Synology NAS, im Browser und als installierbare App (PWA), mit mobiler Ansicht.
 
-- Datenquelle: InfluxDB 2.x (die SOLECTRUS-Daten), nur lesend
+- Datenquelle: InfluxDB 2.x (Messwerte der PV-Anlage), nur lesend
 - Backend: Node.js ohne Abhängigkeiten, Frontend ohne Build-Schritt, Liniendiagramme
 - Preise, Verbraucher, Login-Sitzung und die zwischengespeicherten Stundenwerte: eine SQLite-Datei in `/data` (Backup = diese Datei kopieren; die Stundenwerte lädt SolarPilot notfalls selbst neu aus der InfluxDB)
 - Stand und offene Punkte: `STATUS.md`
@@ -13,9 +13,9 @@ Seit 0.6 stehen Admin-Passwort (nur als Hash) und InfluxDB-Zugang (Adresse, Orga
 Alte Installationen: Sind `ADMIN_PASSWORD` / `INFLUX_*` noch gesetzt, werden sie beim ersten Start einmalig übernommen; danach gilt die Datenbank (Änderungen in der Umgebung wirken nicht mehr).
 | Variable | Bedeutung |
 |---|---|
-| `ADMIN_PASSWORD`, `INFLUX_TOKEN`, `INFLUX_URL`, `INFLUX_ORG`, `INFLUX_BUCKET` | nur für den Übergang (siehe oben); Standard für Adresse `http://192.168.178.27:8086`, Organisation/Bucket `solectrus` |
+| `ADMIN_PASSWORD`, `INFLUX_TOKEN`, `INFLUX_URL`, `INFLUX_ORG`, `INFLUX_BUCKET` | nur für den Übergang (siehe oben); Standard für Adresse `http://192.168.178.27:8086`, keine Voreinstellung für Organisation/Bucket |
 | `ADMIN_PASSWORD_RESET` | Notfall (Passwort vergessen): setzt beim Start das Passwort neu, danach wieder entfernen |
-| `INFLUX_SERIES` | optional, JSON, überschreibt Messreihen als `Measurement.Feld`, z. B. `{"pv":"inverter.power"}` (Standard passt zu SOLECTRUS: `inverter.power`, `house.power`, `grid.import_power` …) |
+| `INFLUX_SERIES` | optional, JSON, überschreibt Messreihen als `Measurement.Feld`, z. B. `{"pv":"inverter.power"}` (Standardnamen: `inverter.power`, `house.power`, `grid.import_power` …) |
 | `PUBLIC_VIEW` | Standard: Ansicht ohne Login. `0`: auch die Ansicht verlangt Login |
 | `SECURE_COOKIE` | `1` hinter HTTPS |
 

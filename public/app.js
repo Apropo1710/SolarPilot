@@ -677,8 +677,8 @@ function viewSetup() {
     <label class="muted">Benutzername (bleibt immer „admin“)</label><input name="username" value="admin" autocomplete="username" autocapitalize="off" readonly>
     <label class="muted">Passwort (mind. 6 Zeichen)</label><input type="password" name="password" autocomplete="new-password">
     <label class="muted">InfluxDB-Adresse</label><input name="url" value="http://192.168.178.27:8086" autocapitalize="off">
-    <label class="muted">Organisation</label><input name="org" value="solectrus" autocapitalize="off">
-    <label class="muted">Bucket</label><input name="bucket" value="solectrus" autocapitalize="off">
+    <label class="muted">Organisation</label><input name="org" placeholder="Organisation" autocapitalize="off">
+    <label class="muted">Bucket</label><input name="bucket" placeholder="Bucket" autocapitalize="off">
     <label class="muted">Token</label><input type="password" name="token" autocomplete="off" data-bwignore="true" data-1p-ignore data-lpignore="true">
     <button class="btn">Einrichten</button><div id="e" class="err" style="display:none"></div></form>`;
   main.querySelector('form').onsubmit = async e => {

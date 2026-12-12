@@ -59,7 +59,7 @@ test('Bote-Skript: Erkennung, Shelly-Zuordnung, Objektbaum, Schreiben mit Offlin
   const writes = [];
   const influx = createServer((req, res) => { let b = ''; req.on('data', d => { b += d; }); req.on('end', () => { writes.push({ url: req.url, auth: req.headers.authorization, body: b }); res.writeHead(204); res.end(); }); });
   await new Promise(r => influx.listen(0, r));
-  const cfg = loadConfig({ DATA_DIR: mkdtempSync(join(tmpdir(), 'sp-')), ADMIN_PASSWORD: 'geheim1', INFLUX_TOKEN: 'tok', INFLUX_URL: `http://127.0.0.1:${influx.address().port}` });
+  const cfg = loadConfig({ DATA_DIR: mkdtempSync(join(tmpdir(), 'sp-')), ADMIN_PASSWORD: 'geheim1', INFLUX_TOKEN: 'tok', INFLUX_ORG: 'meinorg', INFLUX_BUCKET: 'meinbucket', INFLUX_URL: `http://127.0.0.1:${influx.address().port}` });
   const { server, db } = createApp(cfg, { fetchHours: async () => {}, fetchLast: async () => [], fetchSchema: async () => ({}) });
   await new Promise(r => server.listen(0, r));
   t.after(() => { server.close(); influx.close(); });
@@ -97,7 +97,7 @@ test('Bote-Skript: Erkennung, Shelly-Zuordnung, Objektbaum, Schreiben mit Offlin
   await until(() => writes.length > 0);
   const w = writes.at(-1);
   assert.equal(w.auth, 'Token tok');
-  assert.match(w.url, /org=solectrus&bucket=solectrus&precision=s/);
+  assert.match(w.url, /org=meinorg&bucket=meinbucket&precision=s/);
   const lines = w.body.split('\n').map(x => x.replace(/ \d+$/, '')).sort();
   assert.deepEqual(lines, ['iob_senec power=1250', 'shelly_SHPLG-S_E19307_1_Relay0 power=85.3']); // Waschmaschine offline, "Weg" fehlt
   ST['zigbee.0.0x1234.available'] = true;

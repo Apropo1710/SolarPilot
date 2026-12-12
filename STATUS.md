@@ -1,6 +1,6 @@
 # Status SolarPilot (Übergabe, Stand 12.12.2026 abends, Version 0.10.0)
 
-Eigene Web-App als SOLECTRUS-Ersatz ohne Abo. Läuft beim Nutzer (Andreas) auf der Synology DS218+ (192.168.178.27:8090), Daten aus der InfluxDB der SOLECTRUS-Installation. Alles funktioniert nach einem schweren Zwischenfall am 12.12. (siehe Lehren).
+Eigene Web-App ohne Abo. Läuft beim Nutzer (Andreas) auf der Synology DS218+ (192.168.178.27:8090), Daten aus der InfluxDB der Anlage. Alles funktioniert nach einem schweren Zwischenfall am 12.12. (siehe Lehren).
 
 ## Aufbau
 - Node.js 22+ ohne Abhängigkeiten (`node:sqlite`, `fetch`), Dateien: `src/server.js` (HTTP, API, Login), `src/calc.js` (Zeiträume, Preise, Kosten, rein), `src/influx.js` (Flux, gestreamtes CSV), `src/store.js` (Stundenwerte-Speicher und Hintergrund-Abgleich), `src/db.js` (SQLite: Preise, Verbraucher, Einstellungen), `src/auth.js`, `src/config.js`.
@@ -56,9 +56,9 @@ Eigene Web-App als SOLECTRUS-Ersatz ohne Abo. Läuft beim Nutzer (Andreas) auf d
 - Freigabe = Version in `package.json` hochzählen und pushen, Commit-Text mit Zeilen `- …` als Änderungsliste für den Nutzer. Ohne neue Versionsnummer landet nichts auf der NAS. Achtung: neue Version muss mit dem Node im Image laufen (node:24); Datenbank-Änderungen rückfallverträglich halten (nur hinzufügen).
 - Lokal geprüft (12.12., CI-unabhängig, nicht auf der NAS): Update 0.4.9→0.5.0 mitten im Historie-Aufbau, Aufbau lief danach weiter; App-RSS-Spitze 126 MB bei `--max-old-space-size=128`, 5 Jahre, 20 Messreihen; Stopp per SIGTERM beendet beide Prozesse; neueres Image gewinnt.
 
-## Datenquelle (InfluxDB 2.7, Org/Bucket `solectrus`, Token nur als Umgebungsvariable)
+## Datenquelle (InfluxDB 2.7, Org/Bucket stehen in den Einstellungen, Token nur als Umgebungsvariable)
 Je Größe ein eigenes Measurement, Leistung in Watt: `inverter.power`, `house.power`, `grid.import_power`, `grid.export_power`, `battery.charging_power`, `battery.discharging_power`, `battery.soc`, Klima `custom_01.power` (Büro), `custom_02.power` (Schlafzimmer). Zusätzlich vorhanden, ungenutzt: `inverter_1..3.power`, `grid.export_limit`, `system.status`, `case.temperature`.
-- Klima-Skript `Solectrus_Klimaverbrauch` (beim Nutzer in ioBroker): schreibt Stunden-Durchschnittsleistung als 5-Minuten-Punkte, nur abgeschlossene Stunden.
+- Klima-Skript `Klimaverbrauch` (beim Nutzer in ioBroker): schreibt Stunden-Durchschnittsleistung als 5-Minuten-Punkte, nur abgeschlossene Stunden.
 - Shelly und andere ioBroker-Geräte: Measurement `shelly_<Geräte-ID>_Relay0` bzw. `iob_<id>`, Feld `power` (W), jede Minute vom Bote-Skript (das alte Feld `name` schreibt nur noch das alte Skript).
 - Anpassbar über `INFLUX_SERIES` (JSON, "Measurement.Feld").
 
@@ -97,4 +97,5 @@ Updates holt SolarPilot selbst (Einstellungen → Update), kein Watchtower mehr.
 - Live per Server-Push statt Abfrage alle 10 s (optional)
 
 ## Regeln des Nutzers
+SOLECTRUS (Name, Vergleiche, Links, „Ersatz für“) wird im Repo, in Release-Texten und in der Oberfläche nicht mehr erwähnt (Wunsch vom 12.12.). Neutral formulieren, nichts Abwertendes. Ausnahme: Org/Bucket/Messreihen des Nutzers dürfen in seinen gespeicherten Einstellungen so heißen, aber nie als Standardwert oder Beispiel im Repo. Die alte Git-Historie enthält den Namen noch (Umschreiben nur auf ausdrückliches Ja).
 Eine Statusdatei, keine Altlasten, direkt auf `main`, Claude pusht selbst, keine Tokens in Git, nichts als getestet ausgeben, was nicht verifiziert ist (CI vs. Gerätetest trennen), Kleinigkeiten sammeln statt einzeln pushen, größere Umbauten erst kurz planen und vorlegen, kurze Zwischenmeldungen bei längerer Arbeit, keine Abos, HomePilot und KlimaPilot getrennt halten (HomePilot nur lesen).
