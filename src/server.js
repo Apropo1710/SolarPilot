@@ -10,6 +10,7 @@ import * as influx from './influx.js';
 import { rangeFor, localDate, makeBuilder, rollupMonths, dayStart, HISTORY_FROM } from './calc.js';
 import { createStore } from './store.js';
 import { createBridge } from './iobroker.js';
+import { createForecast } from './forecast.js';
 
 const PUB = join(fileURLToPath(new URL('.', import.meta.url)), '..', 'public');
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon' };
@@ -29,7 +30,7 @@ function launcherLink() {
   });
 }
 
-export function createApp(cfg, { fetchHours = influx.hourly, fetchLast = influx.last, fetchSchema = influx.schema, updater = launcherLink() } = {}) {
+export function createApp(cfg, { fetchHours = influx.hourly, fetchLast = influx.last, fetchSchema = influx.schema, updater = launcherLink(), fcFetch = fetch } = {}) {
   const db = openDb(cfg.dataDir);
   let secret = cfg.sessionSecret || getSetting(db, 'session_secret');
   if (!secret) { secret = newSecret(); setSetting(db, 'session_secret', secret); }
@@ -80,6 +81,7 @@ export function createApp(cfg, { fetchHours = influx.hourly, fetchLast = influx.
   const allPairs = () => [...stdPairs(), ...getConsumers(db).map(c => ({ k: 'c' + c.id, m: c.measurement, f: c.field }))];
   const refreshSeries = () => store.setWanted(allPairs().map(p => ({ m: p.m, f: p.f })));
   refreshSeries();
+  const fc = createForecast(db, { tz: cfg.tz, fetchFn: fcFetch });
 
   // Schwere Rechnungen (Gesamt, Jahr) laufen nacheinander, nie gleichzeitig: hält den Speicher klein.
   let queue = Promise.resolve();
@@ -184,7 +186,7 @@ export function createApp(cfg, { fetchHours = influx.hourly, fetchLast = influx.
     if (p === '/api/logout' && m === 'POST') return send(res, 200, { ok: true }, { 'Set-Cookie': 'sp_session=; Path=/; HttpOnly; Max-Age=0' });
     const admin = isAdmin(req);
     if (p === '/api/me') return send(res, 200, { admin, loginRequired: !cfg.publicView, configured: hasPassword(), setupNeeded: !hasPassword(), tokenSet: !!ic.token, version: VERSION });
-    if (!admin && !(cfg.publicView && m === 'GET' && (p === '/api/live' || p === '/api/range' || p === '/api/prices' || p === '/api/consumers' || p === '/api/settings' || p === '/api/records'))) return send(res, 401, { error: 'Login nötig' });
+    if (!admin && !(cfg.publicView && m === 'GET' && (p === '/api/live' || p === '/api/range' || p === '/api/prices' || p === '/api/consumers' || p === '/api/settings' || p === '/api/records' || p === '/api/forecast'))) return send(res, 401, { error: 'Login nötig' });
     if (p === '/api/live' && m === 'GET') return send(res, 200, await live());
     if (p === '/api/range' && m === 'GET') {
       const range = url.searchParams.get('range') || 'day';
@@ -192,7 +194,28 @@ export function createApp(cfg, { fetchHours = influx.hourly, fetchLast = influx.
       const to = url.searchParams.get('to');
       if (!DATE.test(date) || (to && !DATE.test(to))) return send(res, 400, { error: 'Datum ungültig' });
       if (!['day', 'week', 'month', 'year', 'all', 'custom'].includes(range)) return send(res, 400, { error: 'Zeitraum ungültig' });
-      return send(res, 200, await rangeData(range, date, null, to));
+      const d = await rangeData(range, date, null, to);
+      return send(res, 200, { ...d, forecast: range === 'all' ? null : fc.forRange(dayStart(d.from, cfg.tz), dayStart(d.to, cfg.tz), d.gran) });
+    }
+    if (p === '/api/forecast' && m === 'GET') {
+      const i = fc.info(), today = localDate(Date.now(), cfg.tz);
+      let actual = null;
+      if (i.days.some(x => x.date === today)) try { actual = (await rangeData('day', today)).totals.pv; } catch { /* egal */ }
+      return send(res, 200, { ...i, site: admin ? i.site : undefined, today, actualToday: actual });
+    }
+    if (p.startsWith('/api/forecast/')) {
+      if (!admin) return send(res, 401, { error: 'Login nötig' });
+      if (p === '/api/forecast/site' && m === 'PUT') { const err = fc.saveSite(await body(req)); return err ? send(res, 400, { error: err }) : send(res, 200, fc.info()); }
+      if (p === '/api/forecast/refresh' && m === 'POST') {
+        const r = fc.manual(); if (typeof r === 'string') return send(res, 429, { error: r });
+        await r; return send(res, 200, fc.info());
+      }
+      if (p === '/api/forecast/geocode' && m === 'GET') {
+        const q = (url.searchParams.get('q') || '').trim().slice(0, 80);
+        if (q.length < 2) return send(res, 400, { error: 'Bitte Ort oder Postleitzahl eingeben' });
+        try { return send(res, 200, await fc.geocode(q)); } catch (e) { return send(res, 502, { error: e.message }); }
+      }
+      return send(res, 404, { error: 'nicht gefunden' });
     }
     if (p.startsWith('/api/iob')) {
       if (!admin) return send(res, 401, { error: 'Login nötig' });
@@ -283,12 +306,12 @@ export function createApp(cfg, { fetchHours = influx.hourly, fetchLast = influx.
       await serveStatic(req, res, url.pathname);
     } catch (e) { send(res, 500, { error: e.message }); }
   });
-  return { server, db, store, refreshSeries };
+  return { server, db, store, refreshSeries, fc };
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const cfg = loadConfig();
-  const { server, db, store, refreshSeries } = createApp(cfg);
+  const { server, db, store, refreshSeries, fc } = createApp(cfg);
   if (!getSetting(db, 'admin_hash')) console.warn('Noch nicht eingerichtet: bitte SolarPilot im Browser öffnen und die Ersteinrichtung ausfüllen.');
   else if (!cfg.influx.token) console.warn('InfluxDB-Token fehlt: keine Daten (Einstellungen → Zugang und Datenquelle).');
   db.exec("UPDATE consumers SET measurement='custom_01', field='power' WHERE measurement='SENEC' AND field='custom_power_01'");
@@ -299,6 +322,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   ]);
   refreshSeries();
   store.start();
+  fc.start();
   server.listen(cfg.port, () => { console.log(`SolarPilot ${VERSION} läuft auf Port ${cfg.port}`); process.send?.({ type: 'ready', version: VERSION }); });
   // Ohne Starter (z. B. Starter beendet) nicht verwaist weiterlaufen.
   process.on('disconnect', () => process.exit(0));

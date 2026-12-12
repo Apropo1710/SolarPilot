@@ -1,4 +1,4 @@
-# Status SolarPilot (Übergabe, Stand 12.12.2026 abends, Version 0.9.1)
+# Status SolarPilot (Übergabe, Stand 12.12.2026 abends, Version 0.10.0)
 
 Eigene Web-App als SOLECTRUS-Ersatz ohne Abo. Läuft beim Nutzer (Andreas) auf der Synology DS218+ (192.168.178.27:8090), Daten aus der InfluxDB der SOLECTRUS-Installation. Alles funktioniert nach einem schweren Zwischenfall am 12.12. (siehe Lehren).
 
@@ -30,6 +30,13 @@ Eigene Web-App als SOLECTRUS-Ersatz ohne Abo. Läuft beim Nutzer (Andreas) auf d
 - Ein Token: Einstellungen → Datenquelle → Token (liest und schreibt). `PUT /api/connection` mit neuem Token löscht `iob_write_token`. Der getrennte Schreib-Token bleibt unter „Erweitert“ (Rückfall, falls der Token nur lesen darf; Skript nimmt `iob_write_token || influx_token`). Bestehender Schreib-Token läuft unverändert weiter.
 - Menüleiste (`nav`) bleibt am Handy beim Scrollen oben (`header{display:contents}` + sticky), mit SVG-Icons und Beschriftung (0.9.1: größer, Einstellungen und Abmelden im Menüpunkt „Mehr“ mit Aufklappfenster `#mmenu`); am PC Text wie vorher.
 - Jahresvergleich: Wenn das laufende Jahr vorzeitig grün wird, ist das beste ganze Jahr nicht zusätzlich grün (`hl` in `yearTable`).
+
+## Prognose (seit 0.10.0)
+- `src/forecast.js`: Forecast.Solar öffentlich (ohne Schlüssel), je Dachfläche ein Abruf `https://api.forecast.solar/estimate/lat/lon/dec/az/kwp?time=iso8601` (az: 0 = Süd, -90 = Ost, 90 = West), Momentanwerte `result.watts` → Stundenmittel (Trapez), Flächen addiert, Tabelle `forecast(t, w, at)` (W je Stunde, bleibt dauerhaft, damit spätere Vergleiche Prognose/Ist möglich sind). Abruf tagsüber 5–22 Uhr höchstens alle 2 h (Prüfung alle 5 min), Knopf „Jetzt abrufen“ höchstens alle 10 min, bei 429 Sperre bis `X-Ratelimit-Reset` (sonst 1 h). Gespeichert wird nur, wenn alle Flächen geklappt haben.
+- Einstellungen → Reiter „Anlage“: Ort/PLZ-Suche über Open-Meteo Geocoding (ohne Schlüssel, `GET /api/forecast/geocode`), Koordinaten auch von Hand, 1–4 Dachflächen (Name, Neigung, Ausrichtung als 8 Himmelsrichtungen, kWp) mit Erklärungen. Gespeichert in `settings.fc_site` (JSON). `PUT /api/forecast/site`, `POST /api/forecast/refresh` (nur Admin), `GET /api/forecast` (öffentlich, ohne Standort für Nicht-Admins). kWp-Vorschlag aus Messwerten wollte der Nutzer NICHT.
+- Übersicht: Karte „Prognose“ (heute/morgen erwartet, heute „bisher erzeugt“; ohne Daten Hinweis mit Link auf den Reiter). `/api/range` liefert `forecast` (Tag: kWh je Stunde, Woche/Monat/kurzer Zeitraum: kWh je Tag), Diagramm zeigt gestrichelte Linie „Prognose“ und im Tagesdiagramm auch die kommenden Stunden, Kachel „Prognose“ bei den Summen.
+- Getestet nur mit nachgebauten Antworten (Forecast.Solar und Open-Meteo sind aus der Cloud-Umgebung gesperrt). Echter Abruf erst auf der NAS geprüft, sobald der Nutzer Anlagendaten einträgt. Lasttest lokal (5 Jahre, 20 Messreihen, `--max-old-space-size=128`): Aufbau RSS-Spitze 130 MB, danach mit Prognose 110 MB.
+- Energiefluss am Handy (≤ 600 px) größer: Kreise r 44, Schrift 16/16/15, ViewBox `32 0 416 298`; PC unverändert. Lokal bei 390 px geprüft, auf dem echten Handy ungetestet.
 
 ## ioBroker-Anbindung (seit 0.7.0)
 - SolarPilot fragt ioBroker nie selbst ab (keine ioBroker-IP nötig, kein REST-Adapter). Das Skript `iobroker/solarpilot-bote.js` läuft im JavaScript-Adapter und meldet sich alle 10 s per `POST /api/bridge/poll` (Kopfzeile `X-SolarPilot-Key`, Schlüssel in `settings.iob_key`, in den Einstellungen neu erzeugbar). Antwort: InfluxDB-Zugang (Token aus SolarPilot, im Skript optional `INFLUX_TOKEN` überschreibbar), gewählte Datenpunkte (`consumers.iob_id` → Measurement/Feld), Wünsche `scan`/`tree`. Das Skript schreibt jede Minute selbst in die InfluxDB (läuft also weiter, wenn SolarPilot kurz weg ist; nach ioBroker-Neustart braucht es SolarPilot einmal).
@@ -75,6 +82,7 @@ Updates holt SolarPilot selbst (Einstellungen → Update), kein Watchtower mehr.
 - Stale Async-Updates: Ansichten prüfen nach jedem `await` den `gen`-Zähler.
 
 ## Offene Fragen
+- Prognose (0.10.0): Nutzer trägt Standort und Dachflächen selbst ein (kannte sie am 12.12. nicht). Danach prüfen, ob der echte Abruf von der NAS klappt und die Werte plausibel sind.
 - Umstellung auf 0.5.0 erledigt (12.12., Watchtower-Container per Aufgabenplaner entfernt, Projekt mit neuem Compose ohne Watchtower läuft laut Nutzer). Erstes echtes Update über den Starter auf der NAS (0.5.0→0.6.0) per Knopf „Jetzt aktualisieren“ lief laut Nutzer (12.12.) in wenigen Sekunden durch. Der automatische Weg (alle 6 h) ist noch nicht beobachtet (Release war nur 7 min alt). Compose auf der NAS läuft seit 12.12. 15:40 ohne Geheimnisse, Login nach Abmelden funktioniert (Nutzer bestätigt). Release 0.5.0 von GitHub laden/prüfen/entpacken mit echtem Release getestet (aus der Cloud, nicht von der NAS).
 - Strompreisbremse (Entlastungsbetrag März/April 2023 auf der eprimo-Rechnung) nicht abgebildet, Nutzer entscheidet.
 - Anschaffungskosten der Anlage noch nicht eingetragen (für Amortisation).
@@ -84,8 +92,6 @@ Updates holt SolarPilot selbst (Einstellungen → Update), kein Watchtower mehr.
 - Klimageräte-Kurven auf Plausibilität prüfen lassen.
 
 ## Sammelliste (gebündelt umsetzen, nicht einzeln pushen)
-- Energiefluss größer machen (Wunsch 12.12., Handy): Schrift und Kreise größer, ViewBox enger beschneiden (Knoten liegen zwischen x 42 und 438 von 480), Zahlen an den Linien größer; am PC nicht größer als jetzt.
-- Prognose (Wunsch 12.12.; Nutzers SOLECTRUS-Reiter „Prognose“ war leer, weil dort nie eingerichtet): SolarPilot soll selbst „heute/morgen erwartet: x kWh“ + Kurve zeigen, im Vergleich zur tatsächlichen Erzeugung. SOLECTRUS macht es über den separaten `solectrus/forecast-collector` (Anbieter Forecast.Solar ohne Schlüssel, Solcast und Pvnode mit Schlüssel; schreibt in die InfluxDB, Rate-Limits beachten). Vorschlag: SolarPilot ruft Forecast.Solar selbst ab (`https://api.forecast.solar/estimate/:lat/:lon/:dec/:az/:kwp`, Antwort `result.watts` / `watt_hours_day`; Public-Plan, Beispiel-Limit 12 Anfragen/Stunde, nur wenige Tage Vorschau), höchstens alle paar Stunden, Ergebnis in SQLite cachen (kein Dauerabruf, NAS schonen). Einstellungen: Standort (Breite/Länge), Neigung, Ausrichtung, kWp je Dachfläche (Forecast.Solar kennt mehrere Flächen nur in bezahlten Plänen, bei Bedarf Flächen einzeln abrufen und addieren). Offen vorher klären: Anlagendaten des Nutzers (Dachflächen, Neigung, Ausrichtung, kWp).
 - Zähler-Verbraucher (kWh statt W)
 - Strompreisbremse optional
 - Live per Server-Push statt Abfrage alle 10 s (optional)

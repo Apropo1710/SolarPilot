@@ -68,7 +68,7 @@ function lineChart(el, o) {
       let d = '', pen = false;
       s.values.forEach((v, i) => { if (v == null) { pen = false; return; } d += `${pen ? 'L' : 'M'}${x(i).toFixed(1)} ${y(v).toFixed(1)}`; pen = true; });
       if (s.area && d) g += `<path d="${d}L${x(n - 1)} ${y(0)}L${x(0)} ${y(0)}Z" fill="${s.color}" opacity=".13"/>`;
-      g += `<path d="${d}" fill="none" stroke="${s.color}" stroke-width="2.2" stroke-linejoin="round"/>`;
+      g += `<path d="${d}" fill="none" stroke="${s.color}" stroke-width="2.2" stroke-linejoin="round"${s.dash ? ' stroke-dasharray="6 5"' : ''}/>`;
       if (n === 1) s.values.forEach((v, i) => { if (v != null) g += `<circle cx="${x(i)}" cy="${y(v)}" r="4" fill="${s.color}"/>`; });
     }
     const tools = N > minWin ? `<div class="zt"><button data-z="in" title="Vergrößern">＋</button><button data-z="out" title="Verkleinern"${zoomed ? '' : ' disabled'}>−</button><button data-z="all" title="Alles zeigen"${zoomed ? '' : ' disabled'}>Alles</button></div>` : '';
@@ -119,7 +119,7 @@ document.addEventListener('pointerdown', e => charts.forEach(el => { if (el.isCo
 let rt; addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => charts.forEach(el => el.isConnected && el._draw()), 150); });
 // Legende zum Antippen: Linie aus- und einblenden. Gilt für alle Diagramme und bleibt im Browser gespeichert.
 const hidden = new Set((() => { try { return JSON.parse(localStorage.getItem('spHidden')) || []; } catch { return []; } })());
-const legend = s => `<div class="muted lg">${s.map(x => `<button class="lgb${hidden.has(x.name) ? ' off' : ''}" data-n="${esc(x.name)}" title="Antippen zum Aus- oder Einblenden"><span class="dot" style="background:${x.color}"></span>${esc(x.name)}</button>`).join('')}<span class="hint">Antippen blendet aus</span></div>`;
+const legend = s => `<div class="muted lg">${s.map(x => `<button class="lgb${hidden.has(x.name) ? ' off' : ''}" data-n="${esc(x.name)}" title="Antippen zum Aus- oder Einblenden"><span class="dot${x.dash ? ' dash' : ''}" style="background:${x.color}"></span>${esc(x.name)}</button>`).join('')}<span class="hint">Antippen blendet aus</span></div>`;
 main.addEventListener('click', e => {
   const b = e.target.closest('.lgb'); if (!b) return;
   const n = b.dataset.n; hidden.has(n) ? hidden.delete(n) : hidden.add(n);
@@ -196,7 +196,7 @@ const chartTitle = (isH, cost) => cost ? 'Kosten in € (ohne Grundpreis)' : isH
 
 async function viewHome() {
   const g = gen;
-  main.innerHTML = `<div class="grid" id="tiles"></div><div class="card"><div class="k">Energiefluss</div><div id="flow"></div></div><div class="card"><div id="pk"></div><div id="mb"></div><div id="ttl" class="k" style="margin:4px 0"></div><div class="k" id="ct" style="margin:2px 0 6px"></div><div id="ch"></div><div id="lg"></div><div id="msg"></div></div><div class="grid" id="sums"></div>`;
+  main.innerHTML = `<div class="grid" id="tiles"></div><div class="card"><div class="k">Energiefluss</div><div id="flow"></div></div><div class="card" id="fc"></div><div class="card"><div id="pk"></div><div id="mb"></div><div id="ttl" class="k" style="margin:4px 0"></div><div class="k" id="ct" style="margin:2px 0 6px"></div><div id="ch"></div><div id="lg"></div><div id="msg"></div></div><div class="grid" id="sums"></div>`;
   const liveTick = async () => {
     try {
       const { values: v, ageSec } = await api('/live'); if (g !== gen) return; const kw = k => v[k] == null ? null : v[k] / 1000;
@@ -209,17 +209,26 @@ async function viewHome() {
     } catch (e) { $('#tiles').innerHTML = `<div class="err">Live-Werte: ${esc(e.message)}</div>`; }
   };
   liveTick(); timers.push(setInterval(liveTick, 10000));
+  const fcTick = () => show(['/forecast'], i => { if (g === gen && $('#fc')) $('#fc').innerHTML = fcCard(i); }, e => { if ($('#fc')) $('#fc').innerHTML = `<div class="k">Prognose</div><div class="err">${esc(e.message)}</div>`; });
+  fcTick(); timers.push(setInterval(fcTick, 5 * 60e3));
   rangeView(r => {
     $('#ttl').textContent = title(r);
-    const bs = r.buckets, labels = bs.map(b => label(b, r.gran, r.range === 'custom')), isH = r.gran === 'hour', cost = state.mode === 'cost';
+    const isH = r.gran === 'hour', cost = state.mode === 'cost';
+    // Prognose: im Tagesdiagramm auch die kommenden Stunden zeigen (dort gibt es noch keine Messwerte).
+    const fcs = !cost && r.forecast && (isH || r.gran === 'day') ? r.forecast : null;
+    let bs = r.buckets;
+    if (fcs) { const have = new Set(bs.map(b => b.key)), extra = Object.keys(fcs).filter(k => !have.has(k)).map(k => ({ key: k })); if (extra.length) bs = [...bs, ...extra].sort((a, b) => a.key < b.key ? -1 : a.key > b.key ? 1 : 0); }
+    const labels = bs.map(b => label(b, r.gran, r.range === 'custom'));
     $('#ct').textContent = chartTitle(isH, cost);
     const S = cost
       ? [{ name: 'Netzkosten', color: '#f87171', values: bs.map(b => b.cost?.gridCost ?? null) }, { name: 'Einspeisevergütung', color: '#a78bfa', values: bs.map(b => b.cost?.feedRevenue ?? null) }, { name: 'Ersparnis', color: '#34d399', values: bs.map(b => b.cost?.saving ?? null), area: true }]
       : [{ name: 'Erzeugung', color: '#fbbf24', values: bs.map(b => b.pv), area: true }, { name: 'Verbrauch', color: '#60a5fa', values: bs.map(b => b.house) }, { name: 'Netzbezug', color: '#f87171', values: bs.map(b => b.import) }, { name: 'Einspeisung', color: '#a78bfa', values: bs.map(b => b.export) }];
+    if (fcs) { const ks = Object.keys(fcs).sort(), lo = ks[0], hi = ks.at(-1); S.push({ name: 'Prognose', color: '#fde68a', dash: true, values: bs.map(b => fcs[b.key] ?? (isH && b.key >= lo && b.key <= hi ? 0 : null)) }); }
     if (!bs.length) $('#ch').innerHTML = noData; else lineChart($('#ch'), { labels, series: S, unit: cost ? '€' : isH ? 'kW' : 'kWh' });
     $('#lg').innerHTML = legend(S);
     const t = r.totals, c = t.cost;
-    $('#sums').innerHTML = tile('Erzeugung', num(t.pv), 'kWh') + tile('Verbrauch', num(t.house), 'kWh') + tile('Netzbezug', num(t.import), 'kWh') + tile('Einspeisung', num(t.export), 'kWh')
+    const fcSum = fcs ? Object.values(fcs).reduce((a, v) => a + v, 0) : null;
+    $('#sums').innerHTML = tile('Erzeugung', num(t.pv), 'kWh') + (fcs ? tile('Prognose', num(fcSum), 'kWh', '#fde68a') : '') + tile('Verbrauch', num(t.house), 'kWh') + tile('Netzbezug', num(t.import), 'kWh') + tile('Einspeisung', num(t.export), 'kWh')
       + tile('Autarkie', pct(t.house ? (t.house - t.import) / t.house * 100 : null)) + tile('Eigenverbrauch', pct(t.pv ? (t.pv - t.export) / t.pv * 100 : null))
       + (c ? tile('Netzkosten', eur(c.gridCost)) + tile('Grundpreis', eur(c.base)) + tile('Einspeisevergütung', eur(c.feedRevenue)) + tile('Ersparnis durch Eigenverbrauch', eur(c.saving)) : '');
     $('#msg').innerHTML = building(r) + (t.unpricedHours ? `<div class="warn">Für ${t.unpricedHours} Stunden gibt es keinen gültigen Preis, deshalb fehlen dort die Kosten. Preise unter „Einstellungen“ eintragen.</div>` : '');
@@ -236,17 +245,31 @@ function flows({ pv, house, bat, net }) {
 }
 function flow({ pv, house, bat, net, soc }) {
   const f = flows({ pv, house, bat, net }), on = v => v > 0.02;
+  // Handy: größere Kreise und Schrift, Bild enger beschnitten (Knoten liegen zwischen x 42 und 438). PC bleibt wie bisher.
+  const big = matchMedia('(max-width:600px)').matches, R = big ? 44 : 38, F = big ? [16, 16, 15] : [15, 14, 11];
   const C = { pv: '#fbbf24', grid: '#f87171', bat: '#34d399' };
-  const line = (d, c, v, dur, lx, ly) => `<path d="${d}" stroke="${c}" ${on(v) ? `stroke-dasharray="2 9"><animate attributeName="stroke-dashoffset" to="-110" dur="${dur}s" repeatCount="indefinite"/>` : 'opacity=".2">'}</path>${on(v) ? `<text x="${lx}" y="${ly}" fill="${c}" font-size="11" text-anchor="middle" stroke="none">${num(v, 2)}</text>` : ''}`;
-  const node = (cx, cy, c, name, val) => `<circle cx="${cx}" cy="${cy}" r="38" fill="#10172b" stroke="${c}" stroke-width="2"/><text x="${cx}" y="${cy - 2}" fill="#e8ecf8" font-size="15" text-anchor="middle">${name}</text><text x="${cx}" y="${cy + 14}" fill="${c}" font-size="14" text-anchor="middle">${val}</text>`;
+  const line = (d, c, v, dur, lx, ly) => `<path d="${d}" stroke="${c}" ${on(v) ? `stroke-dasharray="2 9"><animate attributeName="stroke-dashoffset" to="-110" dur="${dur}s" repeatCount="indefinite"/>` : 'opacity=".2">'}</path>${on(v) ? `<text x="${lx}" y="${ly}" fill="${c}" font-size="${F[2]}" text-anchor="middle" stroke="none">${num(v, 2)}</text>` : ''}`;
+  const node = (cx, cy, c, name, val) => `<circle cx="${cx}" cy="${cy}" r="${R}" fill="#10172b" stroke="${c}" stroke-width="2"/><text x="${cx}" y="${cy - (big ? 3 : 2)}" fill="#e8ecf8" font-size="${F[0]}" text-anchor="middle">${name}</text><text x="${cx}" y="${cy + (big ? 15 : 14)}" fill="${c}" font-size="${F[1]}" text-anchor="middle">${val}</text>`;
   const k = v => v == null ? '–' : num(Math.abs(v), 2) + ' kW';
-  return `<svg viewBox="0 0 480 300"><g fill="none" stroke-width="3" stroke-linecap="round">
+  return `<svg viewBox="${big ? '32 0 416 298' : '0 0 480 300'}"><g fill="none" stroke-width="3" stroke-linecap="round">
     ${line('M222 78L98 172', C.pv, f.pvHouse, 2.2, 148, 118)}${line('M240 85V165', C.pv, f.pvBat, 2.2, 258, 128)}${line('M258 78L382 172', C.pv, f.pvGrid, 2.2, 332, 118)}
     ${line('M200 205H122', C.bat, f.batHouse, 2.6, 160, 197)}${line('M360 205H280', C.grid, f.gridBat, 2.6, 320, 197)}${line('M280 205H360', C.bat, f.batGrid, 2.6, 320, 197)}
     ${line('M384 238Q240 300 96 238', C.grid, f.gridHouse, 3, 240, 282)}</g>
     ${node(240, 45, C.pv, 'PV', k(pv))}${node(80, 205, '#60a5fa', 'Haus', k(house))}${node(240, 205, C.bat, soc == null ? 'Akku' : 'Akku ' + num(soc, 0) + ' %', k(bat))}${node(400, 205, net > 0 ? C.grid : '#a78bfa', 'Netz', k(net))}</svg>`;
 }
 
+// Prognose-Karte der Übersicht: heute / morgen erwartete Erzeugung.
+function fcCard(i) {
+  const link = `<a href="#preise" data-tab="anlage" class="fcl">Mehr → Einstellungen → Anlage</a>`;
+  if (!i.configured) return `<div class="k">Prognose</div><div class="muted">Noch nicht eingerichtet. Unter ${link} Standort und Dachflächen eintragen, dann steht hier, wie viel Sonnenstrom heute und morgen zu erwarten ist.</div>`;
+  const name = d => d === i.today ? 'Heute' : d === addDay(i.today, 1) ? 'Morgen' : new Date(d + 'T12:00').toLocaleDateString('de-DE', { weekday: 'long' });
+  const days = i.days.map(d => `<div class="fd"><div class="k">${name(d.date)} erwartet</div><div class="v" style="color:#fde68a">${num(d.kwh)} <small>kWh</small></div>${d.date === i.today && i.actualToday != null ? `<div class="muted">bisher erzeugt ${num(i.actualToday)} kWh</div>` : ''}</div>`).join('');
+  const stand = i.lastOk ? `Stand ${new Date(i.lastOk).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })} Uhr` : 'noch kein Abruf';
+  return `<div class="k">Prognose</div>${days ? `<div class="fds">${days}</div>` : '<div class="muted" style="margin:6px 0">Noch keine Werte. Die erste Prognose wird gerade abgerufen (tagsüber alle 2 Stunden).</div>'}`
+    + (i.error && (!i.lastOk || Date.now() - i.lastOk > 6 * 36e5) ? `<div class="warn">${esc(i.error)}</div>` : '')
+    + `<div class="muted" style="margin-top:6px">Wetterbasierte Schätzung von Forecast.Solar, ${stand}. Im Tagesdiagramm als gestrichelte Linie.</div>`;
+}
+document.addEventListener('click', e => { const a = e.target.closest('a[data-tab]'); if (a) try { localStorage.setItem('spTab', a.dataset.tab); } catch { /* egal */ } });
 
 function viewConsumers() {
   main.innerHTML = `<div class="card"><div id="pk"></div><div id="mb"></div><div id="ttl" class="k" style="margin:4px 0"></div><div class="k" id="ct" style="margin:2px 0 6px"></div><div id="ch"></div><div id="lg"></div></div><div class="card tbl" id="tb"></div><div id="msg"></div>`;
@@ -350,14 +373,14 @@ async function viewAdmin() {
   const g = gen;
   if (!me.admin) return viewLogin();
   const [prices, cons, st, cn] = await Promise.all([api('/prices'), api('/consumers'), api('/settings'), api('/connection')]); if (g !== gen) return;
-  const TABS = [['preise', 'Preise'], ['geraete', 'Verbraucher'], ['quelle', 'Datenquelle'], ['zugang', 'Zugang']];
+  const TABS = [['preise', 'Preise'], ['anlage', 'Anlage'], ['geraete', 'Verbraucher'], ['quelle', 'Datenquelle'], ['zugang', 'Zugang']];
   main.innerHTML = `<div class="seg" id="stabs">${TABS.map(([k, v]) => `<button data-t="${k}">${v}</button>`).join('')}</div><div class="sec" data-s="preise"><div class="card tbl"><div class="k">Preis-Zeiträume</div><p class="muted">Jede Stunde wird mit dem Preis gerechnet, der an diesem Tag gültig war. Ein Eintrag gilt, bis ein neuerer beginnt. Preise brutto eintragen (inklusive 19 % USt), so wie sie ein Privatkunde zahlt. Eventuelle Stromsteuer zum Arbeitspreis dazurechnen.</p>
     <table id="pt" class="rs"><tr><th>Gültig ab</th><th>Bezug ct/kWh</th><th>Grundpreis €/Monat</th><th></th></tr></table>
     <p><label class="muted"><input type="checkbox" id="net" style="width:auto;min-width:0"> Die eingegebenen Werte sind netto (19 % USt wird beim Speichern aufgeschlagen)</label></p>
     <p class="row"><button class="btn g" id="addP">+ Zeitraum</button><button class="btn" id="saveP">Speichern</button><span id="mP" class="muted"></span></p></div>
     <div class="card tbl"><div class="k">Allgemein</div><table class="rs"><tr><td>Einspeisevergütung ct/kWh</td><td><input id="feed" inputmode="decimal" value="${st.feed_ct}"></td></tr><tr><td>Anschaffungskosten der Anlage € (optional, für die Amortisation)</td><td><input id="inv" inputmode="decimal" value="${st.invest_eur ?? ''}"></td></tr></table>
     <p class="row"><button class="btn" id="saveS">Speichern</button><span id="mS" class="muted"></span></p></div>
-    </div><div class="sec" data-s="geraete"><div class="card tbl"><div class="k">Verbraucher</div><p class="muted">Steckdosen und andere messende Geräte aus ioBroker: <b>„Geräte suchen“</b> drücken und die gewünschten anhaken. Mit „Datenpunkt ändern“ wählst du im ioBroker-Objektbaum einen anderen Datenpunkt, der bisherige Verlauf bleibt erhalten. Danach immer <b>„Speichern“</b>, ohne Speichern wird nichts übernommen. „Rest vom Haus“ wird automatisch berechnet. Voraussetzung ist das SolarPilot-Skript in ioBroker (siehe ioBroker-Anbindung unten).</p>
+    </div><div class="sec" data-s="anlage">${ANLAGE}</div><div class="sec" data-s="geraete"><div class="card tbl"><div class="k">Verbraucher</div><p class="muted">Steckdosen und andere messende Geräte aus ioBroker: <b>„Geräte suchen“</b> drücken und die gewünschten anhaken. Mit „Datenpunkt ändern“ wählst du im ioBroker-Objektbaum einen anderen Datenpunkt, der bisherige Verlauf bleibt erhalten. Danach immer <b>„Speichern“</b>, ohne Speichern wird nichts übernommen. „Rest vom Haus“ wird automatisch berechnet. Voraussetzung ist das SolarPilot-Skript in ioBroker (siehe ioBroker-Anbindung unten).</p>
     <table id="ct" class="rs"><tr><th>Name</th><th>ioBroker-Datenpunkt</th><th>Messreihe</th><th>Feld</th><th>Farbe</th><th></th></tr></table>
     <p class="row"><button class="btn g" id="disc">Geräte suchen …</button><button class="btn g" id="addC">+ Verbraucher von Hand</button><button class="btn" id="saveC">Speichern</button><span id="mC" class="muted"></span></p></div>
     </div><div class="sec" data-s="quelle"><div class="card" id="iob"><div class="k">ioBroker-Anbindung</div><div id="iobSt" class="muted">Lade …</div>
@@ -377,7 +400,7 @@ async function viewAdmin() {
     <table class="rs"><tr><td>Aktuelles Passwort</td><td><input id="pOld" name="current-password" type="password" autocomplete="current-password"></td></tr><tr><td>Neues Passwort (mind. 6 Zeichen)</td><td><input id="pNew" name="new-password" type="password" autocomplete="new-password"></td></tr></table>
     <p class="row"><button class="btn" id="savePw" type="submit">Passwort ändern</button><span id="mW" class="muted"></span></p></form></div>
     <div class="card" id="upd"><div class="k">Update</div><p class="muted">Lade …</p></div></div>`;
-  updateCard(g); iobCard(g); $('#iUrl').value = location.origin;
+  updateCard(g); iobCard(g); anlageCard(g); $('#iUrl').value = location.origin;
   const pr = (p = {}) => `<tr><td data-l="Gültig ab"><input type="date" value="${esc(p.valid_from || '')}"></td><td data-l="Bezug ct/kWh"><input inputmode="decimal" value="${p.buy_ct ?? ''}"></td><td data-l="Grundpreis €/Monat"><input inputmode="decimal" value="${p.base_eur_month ?? ''}"></td><td><button class="btn g">✕</button></td></tr>`;
   const cr = (c = {}) => `<tr data-id="${c.id || ''}" data-iob="${esc(c.iob_id || '')}"><td class="cn" data-l="Name"><span class="dot" style="background:${esc(c.color || '#f59e0b')}"></span><input value="${esc(c.name || '')}"><button type="button" class="btn g sm tg" title="Details">▾</button></td><td class="dp" data-l="ioBroker-Datenpunkt">${dpCell(c.iob_id)}</td><td data-l="Messreihe"><input value="${esc(c.measurement || '')}"></td><td data-l="Feld"><input value="${esc(c.field || '')}" style="min-width:60px"></td><td data-l="Farbe"><input type="color" value="${esc(c.color || '#f59e0b')}"></td><td><button class="btn g">✕</button></td></tr>`;
   $('#pt').insertAdjacentHTML('beforeend', prices.map(pr).join('')); $('#ct').insertAdjacentHTML('beforeend', cons.map(cr).join(''));
@@ -398,6 +421,7 @@ async function viewAdmin() {
   main.onclick = async e => {
     const id = e.target.id, b = e.target.closest('button'); if (!b) return;
     if (b.dataset.t) return tab(b.dataset.t);
+    if (b.closest('[data-s="anlage"]')) return anlageClick(b);
     if (b.classList.contains('tg')) return b.closest('tr').classList.toggle('open');
     if (b.textContent === '✕') return b.closest('tr').remove();
     if (id === 'addP') $('#pt').insertAdjacentHTML('beforeend', pr({ valid_from: new Date().toLocaleDateString('sv-SE') }));
@@ -445,6 +469,69 @@ async function viewAdmin() {
     }
     if (id === 'chk') { $('#sch').textContent = 'Prüfe …'; try { const s = await api('/schema'); $('#sch').textContent = 'Erwartet: ' + s.expected.join(', ') + '\n\nGefunden:\n' + Object.entries(s.found).map(([m, f]) => m + ': ' + f.join(', ')).join('\n'); } catch (x) { $('#sch').textContent = x.message; } }
   };
+}
+// ---------- Anlage und Prognose (Einstellungen) ----------
+const AZ = [[0, 'Süd'], [45, 'Südwest'], [90, 'West'], [135, 'Nordwest'], [180, 'Nord'], [-135, 'Nordost'], [-90, 'Ost'], [-45, 'Südost']];
+const ANLAGE = `<div class="card tbl"><div class="k">Standort</div><p class="muted">Für die Prognose muss SolarPilot wissen, wo die Anlage steht. Ort oder Postleitzahl eingeben, „Suchen“ drücken und den richtigen Ort antippen. Der Ort reicht, die genaue Adresse ist nicht nötig.</p>
+    <div class="row"><input id="aQ" placeholder="z. B. 12345 oder Musterstadt" autocomplete="off" style="flex:1;min-width:160px"><button class="btn g" id="aFind">Suchen</button></div><div id="aRes"></div>
+    <p id="aPlace" class="muted"></p>
+    <details><summary class="muted">Koordinaten selbst eintragen (nur falls die Suche nicht klappt)</summary><table class="rs"><tr><td>Breite (z. B. 51,1234)</td><td><input id="aLat" inputmode="decimal"></td></tr><tr><td>Länge (z. B. 7,1234)</td><td><input id="aLon" inputmode="decimal"></td></tr></table></details></div>
+  <div class="card tbl"><div class="k">Dachflächen</div><p class="muted">Eine Zeile je Dachseite mit Modulen. Bei einem Ost-West-Dach also zwei Zeilen, eine für Ost und eine für West.</p>
+    <table id="pl" class="rs"><tr><th>Name</th><th>Neigung in Grad</th><th>Ausrichtung</th><th>Leistung in kWp</th><th></th></tr></table>
+    <p class="row"><button class="btn g" id="addPl">+ Dachfläche</button></p>
+    <div class="muted hlp"><p><b>Neigung:</b> wie schräg die Module stehen. 0 = flach liegend, ein übliches Schrägdach hat 30 bis 45 Grad. Unsicher? 35 eintragen.</p>
+    <p><b>Ausrichtung:</b> die Himmelsrichtung, in die die Module schauen.</p>
+    <p><b>Leistung (kWp):</b> die Spitzenleistung der Module auf dieser Fläche. Steht in der Rechnung oder im Angebot des Installateurs. Sonst: Anzahl der Module × Watt pro Modul (steht auf dem Datenblatt, z. B. 400 W) ÷ 1000. Beispiel: 20 Module × 400 W = 8 kWp.</p></div>
+    <p class="row"><button class="btn" id="saveA">Speichern und Prognose abrufen</button><span id="mA" class="muted"></span></p></div>
+  <div class="card"><div class="k">Prognose</div><div id="aSt" class="muted">Lade …</div><p class="row"><button class="btn g" id="aNow">Jetzt abrufen</button><span id="mA2" class="muted"></span></p>
+    <p class="muted">Quelle: Forecast.Solar (kostenlos, ohne Anmeldung). SolarPilot fragt tagsüber höchstens alle 2 Stunden nach und speichert das Ergebnis. Jede Dachfläche ist ein eigener Abruf.</p></div>`;
+const plRow = (p = {}) => `<tr><td data-l="Name"><input value="${esc(p.name || '')}" placeholder="z. B. Süddach"></td><td data-l="Neigung in Grad"><input inputmode="decimal" value="${p.dec == null ? '' : String(p.dec).replace('.', ',')}" placeholder="35"></td><td data-l="Ausrichtung"><select>${(AZ.some(([v]) => v === p.az) || p.az == null ? AZ : [...AZ, [p.az, p.az + ' Grad']]).map(([v, n]) => `<option value="${v}"${v === (p.az ?? 0) ? ' selected' : ''}>${n}</option>`).join('')}</select></td><td data-l="Leistung in kWp"><input inputmode="decimal" value="${p.kwp == null ? '' : String(p.kwp).replace('.', ',')}"></td><td><button class="btn g">✕</button></td></tr>`;
+let aSite = null;
+function aPlace() {
+  const el = $('#aPlace'); if (!el) return;
+  el.innerHTML = aSite?.lat != null ? `Gewählt: <b>${esc(aSite.place || 'eigene Koordinaten')}</b> (Breite ${num(aSite.lat, 4)}, Länge ${num(aSite.lon, 4)})` : 'Noch kein Standort gewählt.';
+  $('#aLat').value = aSite?.lat != null ? String(aSite.lat).replace('.', ',') : ''; $('#aLon').value = aSite?.lon != null ? String(aSite.lon).replace('.', ',') : '';
+}
+function renderFcStatus(i) {
+  const el = $('#aSt'); if (!el) return;
+  const days = i.days.map(d => `${d.date === i.today ? 'heute' : new Date(d.date + 'T12:00').toLocaleDateString('de-DE', { weekday: 'long' })} ${num(d.kwh)} kWh`).join(', ');
+  el.innerHTML = !i.configured ? 'Noch nicht eingerichtet: Standort und mindestens eine Dachfläche eintragen und speichern.'
+    : `Letzter Abruf: ${dt(i.lastOk)}${days ? '. Erwartet: ' + days : ''}.` + (i.error ? `<div class="warn">${esc(i.error)}</div>` : '') + (i.blockedUntil ? `<div class="muted">Forecast.Solar lässt wieder Abrufe zu ab ${new Date(i.blockedUntil).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })} Uhr.</div>` : '');
+}
+async function anlageCard(g) {
+  try {
+    const i = await api('/forecast'); if (g !== gen) return;
+    aSite = i.site ? { ...i.site } : null; aPlace();
+    $('#pl').insertAdjacentHTML('beforeend', (i.site?.planes?.length ? i.site.planes : [{}]).map(plRow).join(''));
+    renderFcStatus(i);
+  } catch (x) { if (g === gen && $('#aSt')) $('#aSt').innerHTML = `<div class="err">${esc(x.message)}</div>`; }
+}
+async function anlageClick(b) {
+  const id = b.id, dec = s => Number(String(s).trim().replace(',', '.'));
+  if (b.textContent === '✕') return b.closest('tr').remove();
+  if (id === 'addPl') return $('#pl').insertAdjacentHTML('beforeend', plRow({}));
+  if (id === 'aFind') {
+    const q = $('#aQ').value.trim(), out = $('#aRes'); out.innerHTML = '<div class="muted">Suche …</div>';
+    try {
+      const list = await api('/forecast/geocode?q=' + encodeURIComponent(q));
+      out.innerHTML = list.length ? list.map((x, k) => `<button class="cand pl" data-k="${k}" style="width:100%;background:none;color:inherit;text-align:left"><span style="flex:1;min-width:0;overflow-wrap:anywhere"><b>${esc(x.name)}</b> <span class="muted">${esc(x.region)}</span></span></button>`).join('') : '<div class="muted">Nichts gefunden. Anders schreiben oder nur den Ort eingeben.</div>';
+      out._list = list;
+    } catch (x) { out.innerHTML = `<div class="err">${esc(x.message)}</div>`; }
+    return;
+  }
+  if (b.dataset.k != null && b.closest('#aRes')) { const x = $('#aRes')._list[+b.dataset.k]; aSite = { ...aSite, place: `${x.name} (${x.region})`, lat: x.lat, lon: x.lon }; $('#aRes').innerHTML = ''; aPlace(); return; }
+  if (id === 'saveA') try {
+    const la = $('#aLat').value.trim(), lo = $('#aLon').value.trim();
+    if (la && lo && (dec(la) !== aSite?.lat || dec(lo) !== aSite?.lon)) aSite = { place: 'eigene Koordinaten', lat: dec(la), lon: dec(lo) };
+    if (aSite?.lat == null) throw new Error('Bitte zuerst den Standort suchen und antippen');
+    const planes = [...$('#pl').querySelectorAll('tr')].slice(1).map(r => { const [n, d, k] = r.querySelectorAll('input'); return { name: n.value.trim(), dec: d.value.trim() === '' ? 35 : dec(d.value), az: Number(r.querySelector('select').value), kwp: dec(k.value) }; });
+    if (planes.some(p => !(p.kwp > 0))) throw new Error('Bitte bei jeder Dachfläche die Leistung in kWp eintragen');
+    $('#mA').textContent = 'Speichere und rufe ab …';
+    const i = await api('/forecast/site', { method: 'PUT', body: { place: aSite.place, lat: aSite.lat, lon: aSite.lon, planes } });
+    flash($('#mA'), 'Gespeichert. Die Prognose kommt in wenigen Sekunden.', 8000); renderFcStatus(i);
+    setTimeout(async () => { try { renderFcStatus(await api('/forecast')); } catch { /* egal */ } }, 8000);
+  } catch (x) { flash($('#mA'), x.message, 8000); }
+  if (id === 'aNow') try { $('#mA2').textContent = 'Rufe ab …'; renderFcStatus(await api('/forecast/refresh', { method: 'POST', body: {} })); flash($('#mA2'), 'Fertig'); } catch (x) { flash($('#mA2'), x.message, 8000); }
 }
 // ---------- ioBroker (Einstellungen) ----------
 const sleep = ms => new Promise(ok => setTimeout(ok, ms));
