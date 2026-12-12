@@ -7,6 +7,7 @@ Stand: 12.12.2026. Architektur festgelegt, noch kein Code.
 - Login mit Admin-Bereich. Preise: beliebig viele Einträge mit "gültig ab" (Bezug, Grundpreis, Einspeisevergütung).
 - Kosten stündlich mit dem damals gültigen Preis, Netzanteil anteilig auf Verbraucher verteilt.
 - Keine falschen Werte: lieber "keine Daten".
+- Anforderung: flüssig und schnell. Auswertungen in der Datenbank vorberechnen (Stunden-Aggregate), serverseitig cachen, Live-Ansicht per Server-Sent Events, Service Worker für sofortigen Start.
 
 ## Offen
 - Schreibintervall des Adapters (aus den Daten ermitteln).
