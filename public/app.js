@@ -346,7 +346,8 @@ async function viewAdmin() {
     <p class="row"><button class="btn g" id="disc">Geräte suchen …</button><button class="btn g" id="addC">+ Verbraucher von Hand</button><button class="btn" id="saveC">Speichern</button><span id="mC" class="muted"></span></p></div>
     <div class="card" id="iob"><div class="k">ioBroker-Anbindung</div><div id="iobSt" class="muted">Lade …</div>
     <p class="muted">Das SolarPilot-Skript läuft in ioBroker (JavaScript-Adapter). Es meldet sich von selbst bei SolarPilot, schreibt die Werte der ausgewählten Geräte jede Minute in die InfluxDB und liefert die Geräteliste und den Objektbaum. Eine ioBroker-Adresse braucht SolarPilot deshalb nicht. Einrichten: Skript kopieren oder herunterladen, in ioBroker unter <b>Skripte</b> ein neues JavaScript anlegen, alles hineinkopieren, speichern und starten. Das alte Skript „Shelly-Steckdosen → SolarPilot“ danach stoppen.</p>
-    <table><tr><td>Adresse von SolarPilot, wie ioBroker sie erreicht</td><td><input id="iUrl" autocapitalize="off"></td></tr></table>
+    <table><tr><td>Adresse von SolarPilot, wie ioBroker sie erreicht</td><td><input id="iUrl" autocapitalize="off"></td></tr>
+    <tr><td>Schreib-Token für die InfluxDB (nur nötig, wenn oben „InfluxDB 403“ steht, z. B. der Token aus dem alten Shelly-Skript)</td><td><input id="iTok" type="password" autocomplete="off"><div class="row" style="margin-top:6px"><button class="btn g sm" id="iTokS">Token speichern</button><button class="btn g sm" id="iTokC">Eigenen Token entfernen</button></div></td></tr></table>
     <p class="row"><button class="btn" id="iCopy">Skript kopieren</button><button class="btn g" id="iDl">Skript herunterladen</button><button class="btn g" id="iKey">Neuen Schlüssel erzeugen</button><span id="mI" class="muted"></span></p>
     <textarea id="iTxt" readonly style="display:none"></textarea></div>
     <div class="card tbl"><div class="k">Zugang und Datenquelle</div><p class="muted">Hier stehen die Zugangsdaten zur InfluxDB. Sie werden in SolarPilot gespeichert (nicht mehr im Compose-Projekt). Den Token zeigt SolarPilot nie an; Feld leer lassen = bisherigen Token behalten. Adresse nur ändern, wenn sich die InfluxDB selbst geändert hat (gleiche Daten).</p>
@@ -408,6 +409,11 @@ async function viewAdmin() {
         if (ok) t.style.display = 'none';
       }
     } catch (x) { flash($('#mI'), x.message, 8000); }
+    if (id === 'iTokS' || id === 'iTokC') try {
+      if (id === 'iTokS' && !$('#iTok').value.trim()) throw new Error('Bitte zuerst den Token einfügen');
+      const i = await api('/iob/token', { method: 'PUT', body: id === 'iTokC' ? { clear: true } : { token: $('#iTok').value } }); $('#iTok').value = ''; renderIob(i);
+      flash($('#mI'), id === 'iTokC' ? 'Eigener Token entfernt, das Skript nimmt wieder den SolarPilot-Token.' : 'Gespeichert. Das Skript holt ihn in 10 Sekunden ab, nach spätestens einer Minute sollte der Fehler weg sein.', 10000);
+    } catch (x) { flash($('#mI'), x.message); }
     if (id === 'iKey') {
       if (!b.dataset.sure) { b.dataset.sure = '1'; b.textContent = 'Wirklich? Altes Skript hört dann auf'; setTimeout(() => { if (b.isConnected) { delete b.dataset.sure; b.textContent = 'Neuen Schlüssel erzeugen'; } }, 6000); return; }
       try { renderIob(await api('/iob/key', { method: 'POST', body: {} })); delete b.dataset.sure; b.textContent = 'Neuen Schlüssel erzeugen'; flash($('#mI'), 'Neuer Schlüssel erzeugt. Skript jetzt neu kopieren und in ioBroker ersetzen.', 10000); } catch (x) { flash($('#mI'), x.message); }
@@ -433,6 +439,7 @@ function renderIob(i) {
   if (s?.skipped?.length) h += `<div class="muted">Übersprungen: ${s.skipped.map(esc).join('; ')}</div>`;
   h += `<div class="muted" style="margin-top:4px">Geräteliste: ${i.candidatesAt ? 'Stand ' + dt(i.candidatesAt) : 'noch keine'} · Objektbaum: ${i.treeCount ? `${i.treeCount} Datenpunkte, Stand ${dt(i.treeAt)}` : 'noch keiner'}</div>`;
   el.innerHTML = h;
+  const t = $('#iTok'); if (t) t.placeholder = i.writeTokenSet ? 'eigener Token gespeichert, leer lassen zum Behalten' : 'nicht gesetzt (SolarPilot-Token wird genommen)';
 }
 function openModal(title, html) {
   closeModal();

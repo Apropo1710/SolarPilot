@@ -1,4 +1,4 @@
-# Status SolarPilot (Übergabe, Stand 12.12.2026 abends, Version 0.7.1)
+# Status SolarPilot (Übergabe, Stand 12.12.2026 abends, Version 0.7.2)
 
 Eigene Web-App als SOLECTRUS-Ersatz ohne Abo. Läuft beim Nutzer (Andreas) auf der Synology DS218+ (192.168.178.27:8090), Daten aus der InfluxDB der SOLECTRUS-Installation. Alles funktioniert nach einem schweren Zwischenfall am 12.12. (siehe Lehren).
 
@@ -26,6 +26,7 @@ Eigene Web-App als SOLECTRUS-Ersatz ohne Abo. Läuft beim Nutzer (Andreas) auf d
 - Erkennung (im Skript): sicher = Rolle `value.power` oder `value.power.active` und Einheit W/kW (kW ×1000); unsicher (eingeklappt) = Einheit W/kW, Name nach Leistung, ohne passende Rolle, ohne Grenzwerte/Zähler. Ausgeschlossen: `alias`, `0_userdata`, `javascript`, `system`, `admin`, `influxdb`, `history`, `sql`, `backitup`. Offline: `online/available/alive/reachable=false` oder `UNREACH=true` am Gerät (Homematic: Kanal 0) → nichts schreiben.
 - Auswahlfenster „Geräte suchen“: frischer Scan (bis 30 s warten), nach Adapter gruppiert, nichts vorab angehakt, schon vorhandene ausgegraut. Measurement: Shelly wie altes Skript `shelly_<Gerät>_RelayN` (Verlauf bleibt), sonst `iob_<id>`. Vorhandene Shelly-Verbraucher werden beim ersten Scan automatisch ihrem Datenpunkt zugeordnet.
 - „Datenpunkt ändern“: Objektbaum (alle Zahlen-Datenpunkte, Tabelle `iob_objects`, wird beim ersten Kontakt automatisch geholt, sonst Knopf „neu einlesen“), Ebenen + Suche (ID, Name, Gerätename), wählbar nur W/kW/ohne Einheit. Messreihe bleibt gleich → Verlauf bleibt. Bei Verbrauchern aus eigener Quelle (Klima `custom_01/02`) Warnhinweis, dass sonst zwei Skripte schreiben.
+- Schreib-Token (seit 0.7.2): Der SolarPilot-Token des Nutzers darf NICHT schreiben (403, 12.12.). Einstellungen → ioBroker-Anbindung hat ein Feld „Schreib-Token“ (`settings.iob_write_token`, nie angezeigt, `PUT /api/iob/token`), das per Poll ans Skript geht. Nutzer soll den Token aus dem alten Shelly-Skript dort eintragen (am PC), nichts im Skript ändern. Bis dahin läuft das alte Shelly-Skript wieder parallel (gleiche Messreihen, harmlos); danach altes Skript stoppen.
 - Lehre 0.7.1: Im ioBroker-Skript gibt es kein globales `URL` (Fehler „URL is not defined“ beim Nutzer) → `require('node:url')`. Nur `Buffer` und ioBroker-Funktionen sind global; der Test-Nachbau stellt deshalb kein `URL` bereit.
 - Gemessen lokal (`--max-old-space-size=128`, Objektbaum 60.000 Datenpunkte): Hochladen 0,8 s, oberste Ebene 0,16 s, Suche/Ebene < 20 ms, Server-RSS-Spitze 93 MB. Skript im nachgebauten ioBroker getestet (`test/bote.test.js`), nicht im echten ioBroker.
 
@@ -72,7 +73,6 @@ Updates holt SolarPilot selbst (Einstellungen → Update), kein Watchtower mehr.
 - Klimageräte-Kurven auf Plausibilität prüfen lassen.
 
 ## Sammelliste (gebündelt umsetzen, nicht einzeln pushen)
-- ioBroker-Skript: SolarPilot-Token darf beim Nutzer NICHT schreiben (403, 12.12. bestätigt). Nutzer trägt Schreib-Token aus dem alten Shelly-Skript im Skript bei `INFLUX_TOKEN` ein. Besser: eigenes Feld „Schreib-Token fürs ioBroker-Skript“ in den Einstellungen (nie angezeigt, per Poll ans Skript), dann übersteht der Token ein Neukopieren des Skripts.
 - Passwortmanager (Bitwarden, Handy) bietet Login nicht an (Wunsch 12.12.): Login-Formular hat schon `<form>` + `autocomplete="current-password"`, aber kein Benutzernamenfeld. Verstecktes/vorbelegtes Feld `username` = "admin" mit `autocomplete="username"`, Formular mit `action`/`method=post`-Attributen, Passwort ändern mit `new-password` + Benutzername. Ersteinrichtung ebenso. Bitwarden soll auch Speichern/Aktualisieren anbieten (nach Login bzw. Passwort ändern). Nutzer-Tipp: Bitwarden-Eintrag braucht die URI http://192.168.178.27:8090.
 - Handyansicht (Wunsch 12.12., Screenshots im Projekt): 1) Diagramm-Infofenster beim Antippen nur Reihen mit Wert ≠ 0 zeigen; 2) Infofenster bleibt nach Antippen stehen, bis woanders getippt wird, und erscheint nicht unter dem Finger (z. B. oberhalb des Diagramms); 3) kein seitliches Scrollen auf dem Handy: Jahrestabelle im Vergleich und andere breite Tabellen (auch Verbraucher-Tabelle in den Einstellungen) auf schmalen Bildschirmen umbauen, z. B. eine Karte pro Kennzahl mit den Jahren untereinander. Nutzer hat selbst keine Idee, Claude soll vorschlagen.
 - Zähler-Verbraucher (kWh statt W)

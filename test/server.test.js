@@ -193,6 +193,13 @@ test('ioBroker-Bote: Schlüssel, Geräteliste, Shelly-Zuordnung, Objektbaum, Skr
   assert.equal((await fetch(a.b + '/api/iob/script?url=nas', { headers: H })).status, 400);
   const js = await (await fetch(a.b + '/api/iob/script?url=http://nas:8090/', { headers: H })).text();
   assert.ok(js.includes("const SOLARPILOT = 'http://nas:8090';") && js.includes(`const KEY = '${info.key}';`));
+  // Eigener Schreib-Token geht ans Skript, wird aber nie angezeigt.
+  await post(a.b, '/api/iob/token', { token: 'schreib-tok' }, H, 'PUT');
+  assert.equal((await (await post(a.b, '/api/bridge/poll', {}, K)).json()).influx.token, 'schreib-tok');
+  const inf = await (await fetch(a.b + '/api/iob', { headers: H })).text();
+  assert.ok(inf.includes('"writeTokenSet":true') && !inf.includes('schreib-tok'));
+  await post(a.b, '/api/iob/token', { clear: true }, H, 'PUT');
+  assert.equal((await (await post(a.b, '/api/bridge/poll', {}, K)).json()).influx.token, 'tok1');
   // Neuer Schlüssel: alter gilt nicht mehr.
   await post(a.b, '/api/iob/key', {}, H);
   assert.equal((await post(a.b, '/api/bridge/poll', {}, K)).status, 401);

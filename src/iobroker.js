@@ -54,7 +54,7 @@ export function createBridge(db, { ic, onConsumers }) {
     // Objektbaum einmal von selbst holen, wenn er fehlt (höchstens stündlich nachfragen).
     if (!treeCount() && now - treeAuto > 36e5) { treeAuto = now; want.tree = now; }
     const out = {
-      influx: { url: ic.url, org: ic.org, bucket: ic.bucket, token: ic.token },
+      influx: { url: ic.url, org: ic.org, bucket: ic.bucket, token: getSetting(db, 'iob_write_token') || ic.token },
       points: getConsumers(db).filter(c => c.iob_id).map(c => ({ id: c.iob_id, m: c.measurement, f: c.field })),
       scan: want.scan > sent.scan, tree: want.tree > sent.tree,
     };
@@ -112,7 +112,7 @@ export function createBridge(db, { ic, onConsumers }) {
 
   function info() {
     const c = json('iob_candidates'), t = getSetting(db, 'iob_tree_at');
-    return { key, last, scriptVersion: SCRIPT_VERSION, candidatesAt: c?.at ?? null, treeAt: t ? Number(t) : null, treeCount: treeCount(), since: startedAt };
+    return { key, last, writeTokenSet: !!getSetting(db, 'iob_write_token'), scriptVersion: SCRIPT_VERSION, candidatesAt: c?.at ?? null, treeAt: t ? Number(t) : null, treeCount: treeCount(), since: startedAt };
   }
   function candidateList() {
     const c = json('iob_candidates') || { at: null, list: [] }, used = new Map();
@@ -124,10 +124,12 @@ export function createBridge(db, { ic, onConsumers }) {
     if (!/^https?:\/\/[^\s/'"\\]+$/.test(u)) return null;
     return readFileSync(SCRIPT, 'utf8').replace("'__SOLARPILOT__'", JSON.stringify(u).replace(/"/g, "'")).replace("'__KEY__'", `'${key}'`);
   }
+  // Eigener Schreib-Token fürs Skript, falls der SolarPilot-Token nur lesen darf. Leer = SolarPilot-Token nehmen.
+  function setWriteToken(t) { setSetting(db, 'iob_write_token', String(t ?? '').trim()); }
   function newKey() { key = randomBytes(18).toString('base64url'); setSetting(db, 'iob_key', key); last = null; return key; }
 
   return {
-    keyOk, poll, candidates, tree, browse, info, candidateList, script, newKey,
+    keyOk, poll, candidates, setWriteToken, tree, browse, info, candidateList, script, newKey,
     requestScan() { want.scan = Date.now(); return want.scan; },
     requestTree() { want.tree = Date.now(); return want.tree; },
   };

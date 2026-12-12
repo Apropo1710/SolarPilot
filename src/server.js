@@ -201,6 +201,7 @@ export function createApp(cfg, { fetchHours = influx.hourly, fetchLast = influx.
       if (p === '/api/iob/scan' && m === 'POST') return send(res, 200, { requested: bridge.requestScan() });
       if (p === '/api/iob/tree' && m === 'POST') return send(res, 200, { requested: bridge.requestTree() });
       if (p === '/api/iob/tree' && m === 'GET') return send(res, 200, bridge.browse(url.searchParams.get('prefix') || '', (url.searchParams.get('q') || '').trim().slice(0, 100)));
+      if (p === '/api/iob/token' && m === 'PUT') { const b = await body(req); bridge.setWriteToken(b.clear ? '' : b.token); return send(res, 200, bridge.info()); }
       if (p === '/api/iob/key' && m === 'POST') { bridge.newKey(); return send(res, 200, bridge.info()); }
       if (p === '/api/iob/script' && m === 'GET') {
         const text = bridge.script(url.searchParams.get('url'));
