@@ -79,7 +79,7 @@ Updates holt SolarPilot selbst (Einstellungen → Update), kein Watchtower mehr.
 
 ## Sammelliste (gebündelt umsetzen, nicht einzeln pushen)
 - Jahresvergleich (Wunsch 12.12.): Übertrifft das laufende Jahr schon alle ganzen Jahre, nur das laufende Jahr grün, nicht zusätzlich das beste ganze Jahr (aktuell bei Erzeugung 2025 und 2026 beide grün; Logik `early` in `yearTable`).
-- Navigation am Handy (Wunsch 12.12.): statt Nach-oben-Pfeil Menüleiste, die beim Scrollen oben stehen bleibt (kompakt, einzeilig, ggf. seitlich wischbar). Antwort des Nutzers auf den Vorschlag steht noch aus.
+- Navigation am Handy (Wunsch 12.12.): statt Nach-oben-Pfeil Menüleiste, die beim Scrollen oben stehen bleibt (kompakt, einzeilig, ggf. seitlich wischbar). Nutzer einverstanden (12.12.), am Handy erkennbare Icons statt Text (Icon mit sehr kleiner Beschriftung oder nur Icon, aktiver Punkt hervorgehoben), am PC Text behalten.
 - Zähler-Verbraucher (kWh statt W)
 - Strompreisbremse optional
 - Live per Server-Push statt Abfrage alle 10 s (optional)
