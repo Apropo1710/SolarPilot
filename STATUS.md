@@ -71,6 +71,7 @@ Updates holt SolarPilot selbst (Einstellungen → Update), kein Watchtower mehr.
 - Klimageräte-Kurven auf Plausibilität prüfen lassen.
 
 ## Sammelliste (gebündelt umsetzen, nicht einzeln pushen)
+- Handyansicht (Wunsch 12.12., Screenshots im Projekt): 1) Diagramm-Infofenster beim Antippen nur Reihen mit Wert ≠ 0 zeigen; 2) Infofenster bleibt nach Antippen stehen, bis woanders getippt wird, und erscheint nicht unter dem Finger (z. B. oberhalb des Diagramms); 3) kein seitliches Scrollen auf dem Handy: Jahrestabelle im Vergleich und andere breite Tabellen (auch Verbraucher-Tabelle in den Einstellungen) auf schmalen Bildschirmen umbauen, z. B. eine Karte pro Kennzahl mit den Jahren untereinander. Nutzer hat selbst keine Idee, Claude soll vorschlagen.
 - Zähler-Verbraucher (kWh statt W)
 - Strompreisbremse optional
 - Live per Server-Push statt Abfrage alle 10 s (optional)
