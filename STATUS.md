@@ -85,6 +85,7 @@ Updates holt SolarPilot selbst (Einstellungen → Update), kein Watchtower mehr.
 
 ## Sammelliste (gebündelt umsetzen, nicht einzeln pushen)
 - Energiefluss größer machen (Wunsch 12.12., Handy): Schrift und Kreise größer, ViewBox enger beschneiden (Knoten liegen zwischen x 42 und 438 von 480), Zahlen an den Linien größer; am PC nicht größer als jetzt.
+- Prognose (Wunsch 12.12.; Nutzers SOLECTRUS-Reiter „Prognose“ war leer, weil dort nie eingerichtet): SolarPilot soll selbst „heute/morgen erwartet: x kWh“ + Kurve zeigen, im Vergleich zur tatsächlichen Erzeugung. SOLECTRUS macht es über den separaten `solectrus/forecast-collector` (Anbieter Forecast.Solar ohne Schlüssel, Solcast und Pvnode mit Schlüssel; schreibt in die InfluxDB, Rate-Limits beachten). Vorschlag: SolarPilot ruft Forecast.Solar selbst ab (`https://api.forecast.solar/estimate/:lat/:lon/:dec/:az/:kwp`, Antwort `result.watts` / `watt_hours_day`; Public-Plan, Beispiel-Limit 12 Anfragen/Stunde, nur wenige Tage Vorschau), höchstens alle paar Stunden, Ergebnis in SQLite cachen (kein Dauerabruf, NAS schonen). Einstellungen: Standort (Breite/Länge), Neigung, Ausrichtung, kWp je Dachfläche (Forecast.Solar kennt mehrere Flächen nur in bezahlten Plänen, bei Bedarf Flächen einzeln abrufen und addieren). Offen vorher klären: Anlagendaten des Nutzers (Dachflächen, Neigung, Ausrichtung, kWp).
 - Zähler-Verbraucher (kWh statt W)
 - Strompreisbremse optional
 - Live per Server-Push statt Abfrage alle 10 s (optional)
