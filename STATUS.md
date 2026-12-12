@@ -82,7 +82,7 @@ Updates holt SolarPilot selbst (Einstellungen → Update), kein Watchtower mehr.
 - Stale Async-Updates: Ansichten prüfen nach jedem `await` den `gen`-Zähler.
 
 ## Offene Fragen
-- Prognose (0.10.0): Nutzer trägt Standort und Dachflächen selbst ein (kannte sie am 12.12. nicht). Danach prüfen, ob der echte Abruf von der NAS klappt und die Werte plausibel sind.
+- Prognose (0.10.0) läuft auf der NAS: echter Abruf von Forecast.Solar klappt (12.12. 21:00, Handy-Screenshot: heute 3,1 kWh erwartet, 3,0 erzeugt). Anlagendaten sind vorläufig (Neigung 30° geschätzt), Nutzer prüft sie und ändert sie selbst im Reiter Anlage. Energiefluss am Handy größer: vom Nutzer gesehen.
 - Umstellung auf 0.5.0 erledigt (12.12., Watchtower-Container per Aufgabenplaner entfernt, Projekt mit neuem Compose ohne Watchtower läuft laut Nutzer). Erstes echtes Update über den Starter auf der NAS (0.5.0→0.6.0) per Knopf „Jetzt aktualisieren“ lief laut Nutzer (12.12.) in wenigen Sekunden durch. Der automatische Weg (alle 6 h) ist noch nicht beobachtet (Release war nur 7 min alt). Compose auf der NAS läuft seit 12.12. 15:40 ohne Geheimnisse, Login nach Abmelden funktioniert (Nutzer bestätigt). Release 0.5.0 von GitHub laden/prüfen/entpacken mit echtem Release getestet (aus der Cloud, nicht von der NAS).
 - Strompreisbremse (Entlastungsbetrag März/April 2023 auf der eprimo-Rechnung) nicht abgebildet, Nutzer entscheidet.
 - Anschaffungskosten der Anlage noch nicht eingetragen (für Amortisation).
