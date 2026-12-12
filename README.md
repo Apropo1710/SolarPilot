@@ -21,7 +21,7 @@ Läuft als ein Container auf der Synology NAS, im Browser und als installierbare
 
 ## Start auf der Synology (Container Manager → Projekt)
 Vorher in File Station den Ordner `docker/solarpilot/data` anlegen. Die DSM legt Bind-Mount-Ordner nicht selbst an (Fehler "Bind mount failed ... does not exist").
-Das Image baut GitHub Actions bei jedem Release (Tag `vX.Y.Z`): `ghcr.io/apropo1710/solarpilot:latest`. Danach aktualisiert sich SolarPilot selbst aus den GitHub-Releases (Einstellungen → Update, abschaltbar), mit Rückfall auf die Vorversion. Watchtower wird nicht gebraucht.
+Das Image baut GitHub Actions bei jeder neuen Versionsnummer in `package.json` (zusammen mit dem Release `vX.Y.Z`): `ghcr.io/apropo1710/solarpilot:latest`. Danach aktualisiert sich SolarPilot selbst aus den GitHub-Releases (Einstellungen → Update, abschaltbar), mit Rückfall auf die Vorversion. Watchtower wird nicht gebraucht.
 Compose als einzeilige JSON (DSM-Editor): siehe `STATUS.md`, Abschnitt Deployment (mit Speichergrenze `mem_limit`).
 
 Erreichbar unter `http://192.168.178.27:8090`. Passwort und Token ohne `"`, `\` und `$` wählen (Compose wertet `$` aus). Installierbar als App (PWA) ist die Seite nur über HTTPS, z. B. mit dem Reverse-Proxy der DSM; über plain HTTP läuft sie nur als normale Webseite.

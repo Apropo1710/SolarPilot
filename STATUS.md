@@ -5,7 +5,7 @@ Eigene Web-App als SOLECTRUS-Ersatz ohne Abo. Läuft beim Nutzer (Andreas) auf d
 ## Aufbau
 - Node.js 22+ ohne Abhängigkeiten (`node:sqlite`, `fetch`), Dateien: `src/server.js` (HTTP, API, Login), `src/calc.js` (Zeiträume, Preise, Kosten, rein), `src/influx.js` (Flux, gestreamtes CSV), `src/store.js` (Stundenwerte-Speicher und Hintergrund-Abgleich), `src/db.js` (SQLite: Preise, Verbraucher, Einstellungen), `src/auth.js`, `src/config.js`.
 - Frontend ohne Build in `public/` (`app.js`, `style.css`, `index.html`, `sw.js`, Manifest). Eigene SVG-Liniendiagramme in echter Pixelbreite.
-- Tests: `npm test` (20 Node-Tests, davon einer für Starter/Update mit Fake-Apps und Fake-GitHub). CI: Push auf `main` = nur Tests. Tag `vX.Y.Z` (annotiert, Nachricht = Änderungsliste für den Nutzer, `package.json`-Version muss passen) = Tests, Release mit `solarpilot-X.Y.Z.tar.gz` + `.sha256`, Image `ghcr.io/apropo1710/solarpilot:latest` und `:X.Y.Z` (öffentlich).
+- Tests: `npm test` (20 Node-Tests, davon einer für Starter/Update mit Fake-Apps und Fake-GitHub). CI: Push auf `main` = Tests. Gibt es zur `package.json`-Version noch kein Release, legt die CI Release `vX.Y.Z` an (`solarpilot-X.Y.Z.tar.gz` + `.sha256`, Änderungsliste = Zeilen mit `- ` in der Commit-Nachricht) und baut das Image `ghcr.io/apropo1710/solarpilot:latest` und `:X.Y.Z` (öffentlich). Tags kann Claude von hier nicht pushen (Proxy 403), daher dieser Weg.
 - `launcher/`: Starter (seit 0.5.0), siehe Abschnitt Selbst-Update.
 - `iobroker/shelly-to-influx.js`: ioBroker-Skript, schreibt alle Shelly-Steckdosen in die InfluxDB (läuft beim Nutzer, 9 von 11 online, 2 nur im Sommer).
 
@@ -24,7 +24,7 @@ Eigene Web-App als SOLECTRUS-Ersatz ohne Abo. Läuft beim Nutzer (Andreas) auf d
 - Update: `https://api.github.com/repos/Apropo1710/SolarPilot/releases/latest` (Repo öffentlich, ohne Token, nur echte Releases), Paket + SHA-256 laden, eigener Tar-Leser (nur Dateien/Ordner, keine Pfade nach außen), nach `/data/app/<v>`, Neustart der App (Pause ca. 1 s lokal). Nur aktuelle + Vorversion bleiben liegen.
 - Rückfall: App meldet sich nicht binnen 120 s (IPC `ready` + Gegenprobe `/api/me`) oder stürzt 3x in 10 min ab → Version kommt auf `bad`, zurück auf Vorversion bzw. Image. `bad`-Versionen werden nie wieder installiert (Fix = neue Versionsnummer).
 - Automatik: 3 min nach Start, dann alle 6 h, wenn Schalter an (Standard an). Einstellungen → Update: Version, neueste Version mit Änderungsliste, Schalter, „Jetzt aktualisieren“ (Seite lädt nach dem Wechsel neu). API `GET/POST /api/update` (nur Admin).
-- Freigabe = Release erstellen: `package.json` hochzählen, pushen, `git tag -a vX.Y.Z -m "Änderungsliste"`, Tag pushen. Ohne Release landet nichts auf der NAS. Achtung: neue Version muss mit dem Node im Image laufen (node:24); Datenbank-Änderungen rückfallverträglich halten (nur hinzufügen).
+- Freigabe = Version in `package.json` hochzählen und pushen, Commit-Text mit Zeilen `- …` als Änderungsliste für den Nutzer. Ohne neue Versionsnummer landet nichts auf der NAS. Achtung: neue Version muss mit dem Node im Image laufen (node:24); Datenbank-Änderungen rückfallverträglich halten (nur hinzufügen).
 - Lokal geprüft (12.12., CI-unabhängig, nicht auf der NAS): Update 0.4.9→0.5.0 mitten im Historie-Aufbau, Aufbau lief danach weiter; App-RSS-Spitze 126 MB bei `--max-old-space-size=128`, 5 Jahre, 20 Messreihen; Stopp per SIGTERM beendet beide Prozesse; neueres Image gewinnt.
 
 ## Datenquelle (InfluxDB 2.7, Org/Bucket `solectrus`, Token nur als Umgebungsvariable)
@@ -47,7 +47,7 @@ Updates holt SolarPilot selbst (Einstellungen → Update), kein Watchtower mehr.
 - **Speicher:** Die DS218+ hat 2 GB für alles. Ein Fehler von mir (je Stunde ein neuer `Intl.DateTimeFormat`) fraß bei "Gesamt" mehrere GB, der Container und andere Projekte stürzten ab. Jetzt: Formatter gecacht, InfluxDB-Antworten gestreamt, Heap 384 MB, Docker `mem_limit`. Vor jedem Push, der viele Daten lädt: 5 Jahre 5-Minuten-Werte, ca. 20 Messreihen, `node --max-old-space-size=128` testen (Fake-InfluxDB-Server lokal bauen, nicht im Repo; Messwerte nach Fix ca. 190 MB Spitze, "Gesamt" ca. 3,5 s).
 - **Watchtower und DSM:** Beim Tausch benennt Docker Container um (`…-replacement-<id>`). Die Container-Manager-Oberfläche zeigt dann falsche Namen und Fehler "Container undefined", Stopp/Bereinigen/Löschen gehen nicht. Docker selbst ist in Ordnung (`docker ps -a`). Nicht gleichzeitig Projekt von Hand neu erstellen und Watchtower arbeiten lassen. Nach Pushes dem Nutzer Zeit lassen, nicht während seiner Tests pushen.
 - **Aufräumen ohne Oberfläche:** DSM Aufgabenplaner, Benutzerdefiniertes Script, Benutzer root, volle Pfade nötig: `/usr/local/bin/docker rm -f <name> > /volume1/docker/solarpilot/aufraeumen.txt 2>&1`, Ausgabe als Datei lesen (E-Mail-Benachrichtigung ist nicht eingerichtet).
-- Seit 0.5.0 baut ein Push auf `main` kein Image mehr; `[skip ci]` ist nicht mehr nötig.
+- Seit 0.5.0 baut ein Push auf `main` nur bei neuer Versionsnummer Release und Image; `[skip ci]` ist nicht mehr nötig.
 - Bind-Mount-Ordner vorher anlegen; Container läuft als root (Schreibrechte auf NAS-Ordner).
 - Browser-Cache: Dateien werden mit ETag ausgeliefert; Strg+F5 nach Updates, falls alt.
 - Stale Async-Updates: Ansichten prüfen nach jedem `await` den `gen`-Zähler.
