@@ -84,6 +84,7 @@ Updates holt SolarPilot selbst (Einstellungen → Update), kein Watchtower mehr.
 - Klimageräte-Kurven auf Plausibilität prüfen lassen.
 
 ## Sammelliste (gebündelt umsetzen, nicht einzeln pushen)
+- Energiefluss größer machen (Wunsch 12.12., Handy): Schrift und Kreise größer, ViewBox enger beschneiden (Knoten liegen zwischen x 42 und 438 von 480), Zahlen an den Linien größer; am PC nicht größer als jetzt.
 - Zähler-Verbraucher (kWh statt W)
 - Strompreisbremse optional
 - Live per Server-Push statt Abfrage alle 10 s (optional)
