@@ -14,6 +14,7 @@ Stand: 12.12.2026. Version 0.1 geschrieben. Gerätetest steht aus.
 - Feldnamen in der InfluxDB: Annahme SOLECTRUS-Standard (Measurement `SENEC`, Felder `inverter_power` …, `custom_power_01/02`). Über Preise → "Datenquelle prüfen" kontrollieren.
 - Klima-Werte: wie genau (Stundenwert als W oder Zähler?) steht noch nicht fest.
 - Live-Aktualisierung per Abfrage alle 10 s (kein Server-Push).
+- PWA-Installation braucht HTTPS (Service Worker). Über http://NAS-IP läuft die Seite nur als Webseite. Lösung: DSM-Reverse-Proxy mit Zertifikat.
 - Shelly-Steckdosen: ioBroker-Skript nötig, das sie in die InfluxDB schreibt.
 
 ## Nächste Schritte

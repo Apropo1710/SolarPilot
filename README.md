@@ -25,7 +25,9 @@ Das Image baut GitHub Actions bei jedem Push auf `main`: `ghcr.io/apropo1710/sol
 Compose als einzeilige JSON (DSM-Editor):
 
 ```
-{"services":{"solarpilot":{"image":"ghcr.io/apropo1710/solarpilot:latest","restart":"unless-stopped","ports":["8080:8080"],"volumes":["/volume1/docker/solarpilot:/data"],"environment":{"INFLUX_TOKEN":"HIER_TOKEN","ADMIN_PASSWORD":"HIER_PASSWORT"}}}}
+{"services":{"solarpilot":{"image":"ghcr.io/apropo1710/solarpilot:latest","container_name":"solarpilot","restart":"unless-stopped","ports":["8090:8080"],"volumes":["/volume1/docker/solarpilot/data:/data"],"environment":{"INFLUX_TOKEN":"HIER_TOKEN","ADMIN_PASSWORD":"HIER_PASSWORT"}}}}
 ```
+
+Erreichbar unter `http://192.168.178.27:8090`. Passwort und Token ohne `"`, `\` und `$` wählen (Compose wertet `$` aus). Installierbar als App (PWA) ist die Seite nur über HTTPS, z. B. mit dem Reverse-Proxy der DSM; über plain HTTP läuft sie nur als normale Webseite.
 
 Lokal: `npm test`, `INFLUX_TOKEN=… ADMIN_PASSWORD=… node src/server.js`.
