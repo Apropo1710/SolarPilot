@@ -342,7 +342,9 @@ async function viewAdmin() {
     <div class="card tbl"><div class="k">Verbraucher</div><p class="muted">Shelly-Steckdosen: <b>„Shelly-Steckdosen automatisch hinzufügen“</b> drücken. Alle neuen Steckdosen erscheinen dann in der Liste. Namen und Farben bei Bedarf anpassen, danach <b>„Speichern“</b>. Ohne Speichern wird nichts übernommen. „Rest vom Haus“ wird automatisch berechnet.</p>
     <table id="ct"><tr><th>Name</th><th>Measurement</th><th>Feld</th><th>Farbe</th><th></th></tr></table>
     <p class="row"><button class="btn g" id="addC">+ Verbraucher von Hand</button><button class="btn g" id="disc">Shelly-Steckdosen automatisch hinzufügen</button><button class="btn" id="saveC">Speichern</button><span id="mC" class="muted"></span></p></div>
+    <div class="card" id="upd"><div class="k">Update</div><p class="muted">Lade …</p></div>
     <div class="card"><div class="k">Datenquelle prüfen</div><p class="muted">Nur zur Fehlersuche: zeigt, welche Messreihen in der InfluxDB liegen. Für die Steckdosen nicht nötig.</p><button class="btn g" id="chk">Prüfen</button><pre id="sch" class="muted" style="white-space:pre-wrap"></pre></div>`;
+  updateCard(g);
   const pr = (p = {}) => `<tr><td><input type="date" value="${esc(p.valid_from || '')}"></td><td><input inputmode="decimal" value="${p.buy_ct ?? ''}"></td><td><input inputmode="decimal" value="${p.base_eur_month ?? ''}"></td><td><button class="btn g">✕</button></td></tr>`;
   const cr = (c = {}) => `<tr data-id="${c.id || ''}"><td><input value="${esc(c.name || '')}"></td><td><input value="${esc(c.measurement || '')}"></td><td><input value="${esc(c.field || '')}"></td><td><input type="color" value="${esc(c.color || '#f59e0b')}"></td><td><button class="btn g">✕</button></td></tr>`;
   $('#pt').insertAdjacentHTML('beforeend', prices.map(pr).join('')); $('#ct').insertAdjacentHTML('beforeend', cons.map(cr).join(''));
@@ -352,7 +354,10 @@ async function viewAdmin() {
     const t = $('#pt'), rows = [...t.querySelectorAll('tr')].slice(1);
     rows.sort((a, b) => (a.querySelector('input').value || '9999').localeCompare(b.querySelector('input').value || '9999')).forEach(r => t.appendChild(r));
   };
-  main.onchange = e => { if (e.target.type === 'date' && e.target.closest('#pt')) sortPrices(); };
+  main.onchange = async e => {
+    if (e.target.type === 'date' && e.target.closest('#pt')) sortPrices();
+    if (e.target.id === 'updAuto') try { renderUpdate(await api('/update', { method: 'POST', body: { action: 'auto', auto: e.target.checked } })); flash($('#mU'), 'Gespeichert'); } catch (x) { flash($('#mU'), x.message); }
+  };
   main.onclick = async e => {
     const id = e.target.id, b = e.target.closest('button'); if (!b) return;
     if (b.textContent === '✕') return b.closest('tr').remove();
@@ -374,9 +379,44 @@ async function viewAdmin() {
       flash($('#mC'), fresh.length ? `${fresh.length} neue Steckdose(n) hinzugefügt, bitte prüfen und speichern` : `Nichts Neues gefunden (${found.length} Steckdosen in der Datenquelle, alle schon angelegt)`);
     } catch (x) { flash($('#mC'), x.message); }
     if (id === 'saveC') try { const trs = [...$('#ct').querySelectorAll('tr')].slice(1); await api('/consumers', { method: 'PUT', body: trs.map(tr => { const [n, m, f, c] = [...tr.querySelectorAll('input')].map(i => i.value); return { id: tr.dataset.id ? +tr.dataset.id : undefined, name: n, measurement: m, field: f, color: c }; }) }); flash($('#mC'), 'Gespeichert'); } catch (x) { flash($('#mC'), x.message); }
+    if (id === 'updNow') return updateNow(g);
     if (id === 'chk') { $('#sch').textContent = 'Prüfe …'; try { const s = await api('/schema'); $('#sch').textContent = 'Erwartet: ' + s.expected.join(', ') + '\n\nGefunden:\n' + Object.entries(s.found).map(([m, f]) => m + ': ' + f.join(', ')).join('\n'); } catch (x) { $('#sch').textContent = x.message; } }
   };
 }
+// ---------- Update (Einstellungen) ----------
+const dt = s => s ? new Date(s).toLocaleString('de-DE', { day: 'numeric', month: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : 'noch nie';
+async function updateCard(g) {
+  try { const u = await api('/update'); if (g === gen) renderUpdate(u); }
+  catch (x) { if (g === gen && $('#upd')) $('#upd').innerHTML = `<div class="k">Update</div><div class="err">${esc(x.message)}</div>`; }
+}
+function renderUpdate(u) {
+  const el = $('#upd'); if (!el) return;
+  if (!u.enabled) { el.innerHTML = `<div class="k">Update</div><p>Installiert: <b>Version ${esc(u.running)}</b></p><p class="muted">Selbst-Update gibt es nur im Container auf der NAS.</p>`; return; }
+  const l = u.latest;
+  el.innerHTML = `<div class="k">Update</div>
+    <p>Installiert: <b>Version ${esc(u.running)}</b>${l ? ` · Neueste freigegebene Version: <b>${esc(l.version)}</b>${l.date ? ` vom ${new Date(l.date).toLocaleDateString('de-DE')}` : ''}` : ''}</p>
+    ${u.updateAvailable ? `<div class="warn">Version ${esc(l.version)} ist verfügbar.${l.notes ? `<div style="white-space:pre-wrap;margin-top:6px">${esc(l.notes)}</div>` : ''}</div>` : ''}
+    ${u.lastError ? `<div class="err">${esc(u.lastError)}</div>` : ''}
+    <p><label><input type="checkbox" id="updAuto" style="width:auto;min-width:0" ${u.auto ? 'checked' : ''}> Automatisch aktualisieren (sucht alle 6 Stunden nach einer neuen Version)</label></p>
+    <p class="row"><button class="btn" id="updNow">Jetzt aktualisieren</button><span id="mU" class="muted"></span></p>
+    <p class="muted">Zuletzt gesucht: ${dt(u.lastCheck)}${u.lastUpdate ? ` · Letztes Update: ${esc(u.lastUpdate.from)} → ${esc(u.lastUpdate.to)} am ${dt(u.lastUpdate.at)}` : ''}. Beim Update ist SolarPilot ein paar Sekunden nicht erreichbar. Startet eine neue Version nicht, geht SolarPilot von selbst auf die vorige zurück.</p>`;
+}
+async function updateNow(g) {
+  const m = $('#mU'), b = $('#updNow'); b.disabled = true; m.textContent = 'Suche nach Updates …';
+  try {
+    const r = await api('/update', { method: 'POST', body: { action: 'install' } });
+    if (!r.installed) { renderUpdate(r); flash($('#mU'), r.message); return; }
+    m.textContent = r.message + ' Die Seite lädt gleich neu …';
+    const from = me.version, until = Date.now() + 180e3;
+    while (Date.now() < until && g === gen) {
+      await new Promise(ok => setTimeout(ok, 3000));
+      const x = await fetch('/api/me').then(r => r.json()).catch(() => null);
+      if (x && x.version !== from) return location.reload();
+    }
+    if (g === gen) updateCard(g);
+  } catch (x) { if ($('#mU')) { flash($('#mU'), x.message); $('#updNow').disabled = false; } }
+}
+
 function viewLogin() {
   main.innerHTML = `<form class="login card"><div class="k">Anmelden</div><input type="password" name="password" placeholder="Passwort" autocomplete="current-password" autofocus><button class="btn">Anmelden</button><div id="e" class="err" style="display:none"></div>${me.configured === false ? '<div class="warn">Auf dem Server ist kein ADMIN_PASSWORD gesetzt.</div>' : ''}</form>`;
   main.querySelector('form').onsubmit = async e => {

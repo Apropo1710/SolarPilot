@@ -1,11 +1,12 @@
-# Status SolarPilot (Übergabe, Stand 12.12.2026 nachmittags, Version 0.4.0)
+# Status SolarPilot (Übergabe, Stand 12.12.2026 nachmittags, Version 0.5.0)
 
 Eigene Web-App als SOLECTRUS-Ersatz ohne Abo. Läuft beim Nutzer (Andreas) auf der Synology DS218+ (192.168.178.27:8090), Daten aus der InfluxDB der SOLECTRUS-Installation. Alles funktioniert nach einem schweren Zwischenfall am 12.12. (siehe Lehren).
 
 ## Aufbau
 - Node.js 22+ ohne Abhängigkeiten (`node:sqlite`, `fetch`), Dateien: `src/server.js` (HTTP, API, Login), `src/calc.js` (Zeiträume, Preise, Kosten, rein), `src/influx.js` (Flux, gestreamtes CSV), `src/store.js` (Stundenwerte-Speicher und Hintergrund-Abgleich), `src/db.js` (SQLite: Preise, Verbraucher, Einstellungen), `src/auth.js`, `src/config.js`.
 - Frontend ohne Build in `public/` (`app.js`, `style.css`, `index.html`, `sw.js`, Manifest). Eigene SVG-Liniendiagramme in echter Pixelbreite.
-- Tests: `npm test` (17 Node-Tests). CI auf GitHub: Tests, dann Image `ghcr.io/apropo1710/solarpilot:latest` (öffentlich) bei jedem Push auf `main`.
+- Tests: `npm test` (20 Node-Tests, davon einer für Starter/Update mit Fake-Apps und Fake-GitHub). CI: Push auf `main` = nur Tests. Tag `vX.Y.Z` (annotiert, Nachricht = Änderungsliste für den Nutzer, `package.json`-Version muss passen) = Tests, Release mit `solarpilot-X.Y.Z.tar.gz` + `.sha256`, Image `ghcr.io/apropo1710/solarpilot:latest` und `:X.Y.Z` (öffentlich).
+- `launcher/`: Starter (seit 0.5.0), siehe Abschnitt Selbst-Update.
 - `iobroker/shelly-to-influx.js`: ioBroker-Skript, schreibt alle Shelly-Steckdosen in die InfluxDB (läuft beim Nutzer, 9 von 11 online, 2 nur im Sommer).
 
 ## Schnelles Laden (seit 0.3)
@@ -15,8 +16,16 @@ Eigene Web-App als SOLECTRUS-Ersatz ohne Abo. Läuft beim Nutzer (Andreas) auf d
 - Browser merkt sich die letzten 40 Antworten (`localStorage`) und zeigt sie sofort, frische Daten ersetzen sie. Während des Aufbaus Hinweis mit Prozent, Ansicht lädt alle 15 s nach.
 - Messung lokal (Fake-InfluxDB, 5 Jahre, 20 Messreihen, `--max-old-space-size=128`): Aufbau ca. 95 s, RSS-Spitze 127 MB (vorher 190 MB), DB-Datei 22 MB, Gesamt kalt ca. 0,35 s, danach 15–20 ms, Tag ca. 10 ms, Event-Loop-Verzögerung max. 10 ms. Auf der NAS ungemessen (CPU langsamer, Aufbau abhängig von der InfluxDB).
 
-## Funktionen (Version 0.4.0)
-Übersicht (Live-Kacheln, Energiefluss, Tag/Woche/Monat/Jahr/Gesamt/eigener Zeitraum (von–bis, Auflösung automatisch: bis 3 Tage Stunden, bis 120 Tage Tage, sonst Monate), Umschalter Leistung/Energie und Kosten, Autarkie, Eigenverbrauch), Verbraucher (Kosten je Verbraucher, Rest vom Haus), Finanzen (Nutzen, Amortisation mit Anschaffungskosten), Vergleich (Jahre als Linien, Rekorde), Zeitraumwechsel lädt nur Knöpfe und Diagramm neu (Kacheln/Energiefluss bleiben, altes Diagramm abgedunkelt bis das neue da ist; Live-Timer-Leck behoben). Energiefluss nach Bilanz mit Standardregel (Erzeugung zuerst ins Haus, dann Akku, Rest ins Netz; Haus-Bedarf dann aus Akku, dann Netz), mit kW an den Linien und Hinweis, dass die Aufteilung eine Annahme ist (Messwerte allein sagen nicht, ob Akku-Ladung aus PV oder Netz kommt). Favicon neu (SVG, PNG 32/180/192/512, favicon.ico). Preise werden nach Datum sortiert (beim Ändern eines Datums und beim Speichern). Vergleich: Jahrestabelle (ganze Jahre oder gleicher Zeitraum Jan bis Vormonat; bestes Jahr grün, nur unter vollständigen Jahren; 2022 = „ab Apr“, laufendes Jahr = „bisher"). Layout bleibt bei 1000 px Breite (breiter war dem Nutzer zu unübersichtlich, 12.12. zurückgenommen), Vollbild-Knopf oben rechts (nur wo der Browser es kann). Hinweis zu "Rest auf 0" entfernt (verwirrte den Nutzer). Energiefluss: Netz-Linie läuft jetzt richtig (Bezug vom Netz zum Haus). Diagramme: Legende antippen blendet Linien aus (gespeichert im Browser, gilt für alle Diagramme), Zoom mit ＋/−/Alles, Verschieben durch Ziehen oder Laufleiste. Einstellungen (Preise brutto mit Netto-Umschalter, Einspeisevergütung als Einzelwert, Anschaffungskosten, Verbraucher inkl. Knopf "Shelly-Steckdosen automatisch hinzufügen" mit Hilfetext, "Datenquelle prüfen", Abmelden oben). Ansicht öffentlich im Netz, nur Einstellungen mit Admin-Login (`ADMIN_PASSWORD`, `PUBLIC_VIEW=0` sperrt auch die Ansicht).
+## Funktionen (Version 0.5.0)
+Übersicht (Live-Kacheln, Energiefluss, Tag/Woche/Monat/Jahr/Gesamt/eigener Zeitraum (von–bis, Auflösung automatisch: bis 3 Tage Stunden, bis 120 Tage Tage, sonst Monate), Umschalter Leistung/Energie und Kosten, Autarkie, Eigenverbrauch), Verbraucher (Kosten je Verbraucher, Rest vom Haus), Finanzen (Nutzen, Amortisation mit Anschaffungskosten), Vergleich (Jahre als Linien, Rekorde), Zeitraumwechsel lädt nur Knöpfe und Diagramm neu (Kacheln/Energiefluss bleiben, altes Diagramm abgedunkelt bis das neue da ist; Live-Timer-Leck behoben). Energiefluss nach Bilanz mit Standardregel (Erzeugung zuerst ins Haus, dann Akku, Rest ins Netz; Haus-Bedarf dann aus Akku, dann Netz), mit kW an den Linien und Hinweis, dass die Aufteilung eine Annahme ist (Messwerte allein sagen nicht, ob Akku-Ladung aus PV oder Netz kommt). Favicon neu (SVG, PNG 32/180/192/512, favicon.ico). Preise werden nach Datum sortiert (beim Ändern eines Datums und beim Speichern). Vergleich: Jahrestabelle (ganze Jahre oder gleicher Zeitraum Jan bis Vormonat; bestes Jahr grün, nur unter vollständigen Jahren; 2022 = „ab Apr“, laufendes Jahr = „bisher"). Layout bleibt bei 1000 px Breite (breiter war dem Nutzer zu unübersichtlich, 12.12. zurückgenommen), Vollbild-Knopf oben rechts (nur wo der Browser es kann). Hinweis zu "Rest auf 0" entfernt (verwirrte den Nutzer). Energiefluss: Netz-Linie läuft jetzt richtig (Bezug vom Netz zum Haus). Diagramme: Legende antippen blendet Linien aus (gespeichert im Browser, gilt für alle Diagramme), Zoom mit ＋/−/Alles, Verschieben durch Ziehen oder Laufleiste. Einstellungen (Update-Bereich seit 0.5.0, Preise brutto mit Netto-Umschalter, Einspeisevergütung als Einzelwert, Anschaffungskosten, Verbraucher inkl. Knopf "Shelly-Steckdosen automatisch hinzufügen" mit Hilfetext, "Datenquelle prüfen", Abmelden oben). Ansicht öffentlich im Netz, nur Einstellungen mit Admin-Login (`ADMIN_PASSWORD`, `PUBLIC_VIEW=0` sperrt auch die Ansicht).
+
+## Selbst-Update (seit 0.5.0, Watchtower entfällt)
+- Image-CMD startet `launcher/launcher.js` (Heap 48 MB, RSS ca. 50 MB). Er startet die App als Kindprozess (`fork`, Heap 384 MB, IPC) aus `/data/app/<version>/` oder die Version im Image (`/app`, letzter Rückfall). Zustand in `/data/app/state.json` (auto, current, previous, bad, latest, lastError, lastUpdate). Ist die Image-Version neuer als die geladene, gewinnt das Image.
+- Update: `https://api.github.com/repos/Apropo1710/SolarPilot/releases/latest` (Repo öffentlich, ohne Token, nur echte Releases), Paket + SHA-256 laden, eigener Tar-Leser (nur Dateien/Ordner, keine Pfade nach außen), nach `/data/app/<v>`, Neustart der App (Pause ca. 1 s lokal). Nur aktuelle + Vorversion bleiben liegen.
+- Rückfall: App meldet sich nicht binnen 120 s (IPC `ready` + Gegenprobe `/api/me`) oder stürzt 3x in 10 min ab → Version kommt auf `bad`, zurück auf Vorversion bzw. Image. `bad`-Versionen werden nie wieder installiert (Fix = neue Versionsnummer).
+- Automatik: 3 min nach Start, dann alle 6 h, wenn Schalter an (Standard an). Einstellungen → Update: Version, neueste Version mit Änderungsliste, Schalter, „Jetzt aktualisieren“ (Seite lädt nach dem Wechsel neu). API `GET/POST /api/update` (nur Admin).
+- Freigabe = Release erstellen: `package.json` hochzählen, pushen, `git tag -a vX.Y.Z -m "Änderungsliste"`, Tag pushen. Ohne Release landet nichts auf der NAS. Achtung: neue Version muss mit dem Node im Image laufen (node:24); Datenbank-Änderungen rückfallverträglich halten (nur hinzufügen).
+- Lokal geprüft (12.12., CI-unabhängig, nicht auf der NAS): Update 0.4.9→0.5.0 mitten im Historie-Aufbau, Aufbau lief danach weiter; App-RSS-Spitze 126 MB bei `--max-old-space-size=128`, 5 Jahre, 20 Messreihen; Stopp per SIGTERM beendet beide Prozesse; neueres Image gewinnt.
 
 ## Datenquelle (InfluxDB 2.7, Org/Bucket `solectrus`, Token nur als Umgebungsvariable)
 Je Größe ein eigenes Measurement, Leistung in Watt: `inverter.power`, `house.power`, `grid.import_power`, `grid.export_power`, `battery.charging_power`, `battery.discharging_power`, `battery.soc`, Klima `custom_01.power` (Büro), `custom_02.power` (Schlafzimmer). Zusätzlich vorhanden, ungenutzt: `inverter_1..3.power`, `grid.export_limit`, `system.status`, `case.temperature`.
@@ -30,20 +39,21 @@ Je Größe ein eigenes Measurement, Leistung in Watt: `inverter.power`, `house.p
 ## Deployment (DSM Container Manager, Projekt `solarpilot`, Pfad `/volume1/docker/solarpilot`)
 Ordner `/volume1/docker/solarpilot/data` muss VORHER existieren (DSM legt ihn nicht an). Compose als einzeiliges JSON, Token und Passwort nur dort:
 ```
-{"services":{"solarpilot":{"image":"ghcr.io/apropo1710/solarpilot:latest","container_name":"solarpilot","restart":"unless-stopped","mem_limit":"512m","ports":["8090:8080"],"volumes":["/volume1/docker/solarpilot/data:/data"],"environment":{"INFLUX_TOKEN":"HIER_TOKEN","ADMIN_PASSWORD":"HIER_PASSWORT"}},"watchtower":{"image":"nickfedor/watchtower:latest","container_name":"solarpilot-watchtower","restart":"unless-stopped","mem_limit":"64m","command":["solarpilot"],"volumes":["/var/run/docker.sock:/var/run/docker.sock"],"environment":{"WATCHTOWER_POLL_INTERVAL":"120","WATCHTOWER_CLEANUP":"true"}}}}
+{"services":{"solarpilot":{"image":"ghcr.io/apropo1710/solarpilot:latest","container_name":"solarpilot","restart":"unless-stopped","mem_limit":"512m","ports":["8090:8080"],"volumes":["/volume1/docker/solarpilot/data:/data"],"environment":{"INFLUX_TOKEN":"HIER_TOKEN","ADMIN_PASSWORD":"HIER_PASSWORT"}}}}
 ```
-Watchtower prüft alle 2 Minuten und aktualisiert automatisch (Nutzer verlangt automatische Updates). Backup = Datei `data/solarpilot.db`. PWA-Installation braucht HTTPS (DSM-Reverse-Proxy), über http nur normale Webseite.
+Updates holt SolarPilot selbst (Einstellungen → Update), kein Watchtower mehr. Das Image muss nur bei einer Neuinstallation geholt werden. Backup = Datei `data/solarpilot.db`. PWA-Installation braucht HTTPS (DSM-Reverse-Proxy), über http nur normale Webseite.
 
 ## Lehren vom 12.12. (unbedingt beachten)
 - **Speicher:** Die DS218+ hat 2 GB für alles. Ein Fehler von mir (je Stunde ein neuer `Intl.DateTimeFormat`) fraß bei "Gesamt" mehrere GB, der Container und andere Projekte stürzten ab. Jetzt: Formatter gecacht, InfluxDB-Antworten gestreamt, Heap 384 MB, Docker `mem_limit`. Vor jedem Push, der viele Daten lädt: 5 Jahre 5-Minuten-Werte, ca. 20 Messreihen, `node --max-old-space-size=128` testen (Fake-InfluxDB-Server lokal bauen, nicht im Repo; Messwerte nach Fix ca. 190 MB Spitze, "Gesamt" ca. 3,5 s).
 - **Watchtower und DSM:** Beim Tausch benennt Docker Container um (`…-replacement-<id>`). Die Container-Manager-Oberfläche zeigt dann falsche Namen und Fehler "Container undefined", Stopp/Bereinigen/Löschen gehen nicht. Docker selbst ist in Ordnung (`docker ps -a`). Nicht gleichzeitig Projekt von Hand neu erstellen und Watchtower arbeiten lassen. Nach Pushes dem Nutzer Zeit lassen, nicht während seiner Tests pushen.
 - **Aufräumen ohne Oberfläche:** DSM Aufgabenplaner, Benutzerdefiniertes Script, Benutzer root, volle Pfade nötig: `/usr/local/bin/docker rm -f <name> > /volume1/docker/solarpilot/aufraeumen.txt 2>&1`, Ausgabe als Datei lesen (E-Mail-Benachrichtigung ist nicht eingerichtet).
-- Doku-Pushes mit `[skip ci]` in der Commit-Nachricht, sonst baut CI ein neues Image und Watchtower tauscht den Container.
+- Seit 0.5.0 baut ein Push auf `main` kein Image mehr; `[skip ci]` ist nicht mehr nötig.
 - Bind-Mount-Ordner vorher anlegen; Container läuft als root (Schreibrechte auf NAS-Ordner).
 - Browser-Cache: Dateien werden mit ETag ausgeliefert; Strg+F5 nach Updates, falls alt.
 - Stale Async-Updates: Ansichten prüfen nach jedem `await` den `gen`-Zähler.
 
 ## Offene Fragen
+- Umstellung auf 0.5.0 (Watchtower aus dem Compose nehmen) beim Nutzer erledigt? Erstes echtes Update auf der NAS steht noch aus.
 - Strompreisbremse (Entlastungsbetrag März/April 2023 auf der eprimo-Rechnung) nicht abgebildet, Nutzer entscheidet.
 - Anschaffungskosten der Anlage noch nicht eingetragen (für Amortisation).
 - Shelly-Übernahme per Knopf noch nicht vom Nutzer ausprobiert (Knopf heißt jetzt "Shelly-Steckdosen automatisch hinzufügen").
@@ -52,11 +62,9 @@ Watchtower prüft alle 2 Minuten und aktualisiert automatisch (Nutzer verlangt a
 - Klimageräte-Kurven auf Plausibilität prüfen lassen.
 
 ## Sammelliste (gebündelt umsetzen, nicht einzeln pushen)
-- GROSS, erst planen/vorlegen: Selbst-Update in den Einstellungen (Schalter automatisch an/aus, Knopf „Jetzt aktualisieren“). Plan: Image = kleiner Starter + Notfall-Version, App-Dateien in /data/app, Updates aus GitHub-Releases (https, Prüfsumme, Rückfall auf Vorversion), kein Docker-Zugriff, Watchtower entfällt. Pushes landen dann nicht mehr automatisch auf der NAS, nur Releases.
 - GROSS, erst planen/vorlegen: Geräte-Erkennung für alle ioBroker-Hersteller (Datenpunkte mit Rolle value.power / Einheit W, Auswahlfenster mit Haken, nichts automatisch), Power-Datenpunkt per ioBroker-Objektbaum änderbar, ioBroker-/Influx-Adresse in Einstellungen änderbar. ENTSCHIEDEN 12.12.: Bote-Skript im ioBroker (Skript meldet Kandidaten an SolarPilot, holt die Auswahl ab, schreibt gewählte Datenpunkte nach Influx); kein REST-Adapter. Statt ioBroker-IP/Port stellt SolarPilot die Influx-Adresse in den Einstellungen ein. Nutzerwünsche 12.12.
 - Passwort im Admin änderbar (aktuell nur Umgebungsvariable)
 - Zähler-Verbraucher (kWh statt W)
-- CI: Image nur bauen, wenn sich Code ändert (`paths-ignore: ['**.md']`)
 - Strompreisbremse optional
 - Live per Server-Push statt Abfrage alle 10 s (optional)
 

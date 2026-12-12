@@ -14,7 +14,21 @@ const PUB = join(fileURLToPath(new URL('.', import.meta.url)), '..', 'public');
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon' };
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
-export function createApp(cfg, { fetchHours = influx.hourly, fetchLast = influx.last, fetchSchema = influx.schema, fetchPlugs = influx.discoverPlugs } = {}) {
+const VERSION = process.env.SP_VERSION || JSON.parse(await readFile(join(PUB, '..', 'package.json'), 'utf8')).version;
+
+// Verbindung zum Starter (launcher/launcher.js): nur vorhanden, wenn die App von ihm gestartet wurde.
+function launcherLink() {
+  if (!process.send || process.env.SP_LAUNCHER !== '1') return null;
+  let n = 0; const wait = new Map();
+  process.on('message', m => { if (m?.type === 'update-reply' && wait.has(m.id)) { const w = wait.get(m.id); wait.delete(m.id); m.ok ? w.ok(m.data) : w.no(new Error(m.error)); } });
+  return (action, extra = {}) => new Promise((ok, no) => {
+    const id = ++n, t = setTimeout(() => { wait.delete(id); no(new Error('Starter antwortet nicht')); }, 120e3);
+    wait.set(id, { ok: v => { clearTimeout(t); ok(v); }, no: e => { clearTimeout(t); no(e); } });
+    process.send({ type: 'update', id, action, ...extra });
+  });
+}
+
+export function createApp(cfg, { fetchHours = influx.hourly, fetchLast = influx.last, fetchSchema = influx.schema, fetchPlugs = influx.discoverPlugs, updater = launcherLink() } = {}) {
   const db = openDb(cfg.dataDir);
   let secret = cfg.sessionSecret || getSetting(db, 'session_secret');
   if (!secret) { secret = newSecret(); setSetting(db, 'session_secret', secret); }
@@ -126,7 +140,7 @@ export function createApp(cfg, { fetchHours = influx.hourly, fetchLast = influx.
     }
     if (p === '/api/logout' && m === 'POST') return send(res, 200, { ok: true }, { 'Set-Cookie': 'sp_session=; Path=/; HttpOnly; Max-Age=0' });
     const admin = isAdmin(req);
-    if (p === '/api/me') return send(res, 200, { admin, loginRequired: !cfg.publicView, configured: !!cfg.adminPassword, tokenSet: !!ic.token });
+    if (p === '/api/me') return send(res, 200, { admin, loginRequired: !cfg.publicView, configured: !!cfg.adminPassword, tokenSet: !!ic.token, version: VERSION });
     if (!admin && !(cfg.publicView && m === 'GET' && (p === '/api/live' || p === '/api/range' || p === '/api/prices' || p === '/api/consumers' || p === '/api/settings' || p === '/api/records'))) return send(res, 401, { error: 'Login nötig' });
     if (p === '/api/live' && m === 'GET') return send(res, 200, await live());
     if (p === '/api/range' && m === 'GET') {
@@ -138,6 +152,16 @@ export function createApp(cfg, { fetchHours = influx.hourly, fetchLast = influx.
       return send(res, 200, await rangeData(range, date, null, to));
     }
     if (p === '/api/discover' && m === 'GET') return admin ? send(res, 200, await fetchPlugs(ic)) : send(res, 401, { error: 'Login nötig' });
+    if (p === '/api/update') {
+      if (!admin) return send(res, 401, { error: 'Login nötig' });
+      if (!updater) return send(res, 200, { enabled: false, running: VERSION });
+      if (m === 'GET') return send(res, 200, await updater('status'));
+      if (m === 'POST') {
+        const b = await body(req);
+        if (!['check', 'install', 'auto'].includes(b.action) || (b.action === 'auto' && typeof b.auto !== 'boolean')) return send(res, 400, { error: 'Aktion ungültig' });
+        return send(res, 200, await updater(b.action, { auto: b.auto }));
+      }
+    }
     if (p === '/api/records' && m === 'GET') return send(res, 200, await records());
     if (p === '/api/settings' && m === 'GET') return send(res, 200, settings());
     if (p === '/api/settings' && m === 'PUT') {
@@ -202,5 +226,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   ]);
   refreshSeries();
   store.start();
-  server.listen(cfg.port, () => console.log(`SolarPilot läuft auf Port ${cfg.port}`));
+  server.listen(cfg.port, () => { console.log(`SolarPilot ${VERSION} läuft auf Port ${cfg.port}`); process.send?.({ type: 'ready', version: VERSION }); });
+  // Ohne Starter (z. B. Starter beendet) nicht verwaist weiterlaufen.
+  process.on('disconnect', () => process.exit(0));
 }
