@@ -84,7 +84,7 @@ async function viewHome() {
         <div class="card"><div class="k">Erzeugung</div><div class="v" style="color:var(--pv)">${num(pv, 2)} <small>kW</small></div></div>
         <div class="card"><div class="k">Hausverbrauch</div><div class="v" style="color:var(--house)">${num(house, 2)} <small>kW</small></div></div>
         <div class="card"><div class="k">Akku</div><div class="v" style="color:var(--bat)">${v.soc == null ? '–' : num(v.soc, 0)} <small>% ${bat == null ? '' : bat > 0.02 ? '· lädt ' + num(bat, 2) + ' kW' : bat < -0.02 ? '· entlädt ' + num(-bat, 2) + ' kW' : ''}</small></div></div>
-        <div class="card"><div class="k">Netz</div><div class="v" style="color:${net > 0 ? 'var(--grid)' : 'var(--feed)'}">${num(Math.abs(net ?? NaN), 2)} <small>kW ${net == null ? '' : net > 0.02 ? 'Bezug' : net < -0.02 ? 'Einspeisung' : ''}</small></div></div>`;
+        <div class="card"><div class="k">Netz</div><div class="v" style="color:${net > 0 ? 'var(--grid)' : 'var(--feed)'}">${num(net == null ? null : Math.abs(net), 2)} <small>kW ${net == null ? '' : net > 0.02 ? 'Bezug' : net < -0.02 ? 'Einspeisung' : ''}</small></div></div>`;
       $('#flow').innerHTML = flow({ pv, house, bat, net, soc: v.soc }) + (ageSec == null ? '<div class="warn">Keine Live-Werte der letzten 30 Minuten.</div>' : `<div class="muted">Stand vor ${ageSec} s</div>`);
     } catch (e) { $('#tiles').innerHTML = `<div class="err">Live-Werte: ${esc(e.message)}</div>`; }
   };
@@ -108,10 +108,10 @@ function flow({ pv, house, bat, net, soc }) {
   const p = (d, c, act, rev, dur) => `<path d="${d}" stroke="${c}" ${act ? `stroke-dasharray="2 9"><animate attributeName="stroke-dashoffset" to="${rev ? 110 : -110}" dur="${dur}s" repeatCount="indefinite"/>` : 'opacity=".25">'}</path>`;
   const node = (cx, cy, c, name, val) => `<circle cx="${cx}" cy="${cy}" r="38" fill="#10172b" stroke="${c}" stroke-width="2"/><text x="${cx}" y="${cy - 2}" fill="#e8ecf8" font-size="15" text-anchor="middle">${name}</text><text x="${cx}" y="${cy + 14}" fill="${c}" font-size="14" text-anchor="middle">${val}</text>`;
   const k = v => v == null ? '–' : num(Math.abs(v), 2) + ' kW';
-  return `<svg viewBox="0 0 480 230"><g fill="none" stroke-width="3" stroke-linecap="round">
-    ${p('M240 62V115', '#fbbf24', on(pv), false, 2)}${p('M240 115H80V168', '#60a5fa', on(house), false, 2.5)}
-    ${p('M240 115V168', '#34d399', on(bat), bat < 0, 3)}${p('M240 115H400V168', net > 0 ? '#f87171' : '#a78bfa', on(net), net < 0, 3)}</g>
-    ${node(240, 32, '#fbbf24', 'PV', k(pv))}${node(80, 198, '#60a5fa', 'Haus', k(house))}${node(240, 198, '#34d399', soc == null ? 'Akku' : 'Akku ' + num(soc, 0) + ' %', k(bat))}${node(400, 198, net > 0 ? '#f87171' : '#a78bfa', 'Netz', k(net))}</svg>`;
+  return `<svg viewBox="0 0 480 250"><g fill="none" stroke-width="3" stroke-linecap="round">
+    ${p('M240 83V125', '#fbbf24', on(pv), false, 2)}${p('M240 125H80V167', '#60a5fa', on(house), false, 2.5)}
+    ${p('M240 125V167', '#34d399', on(bat), bat < 0, 3)}${p('M240 125H400V167', net > 0 ? '#f87171' : '#a78bfa', on(net), net < 0, 3)}</g>
+    ${node(240, 45, '#fbbf24', 'PV', k(pv))}${node(80, 205, '#60a5fa', 'Haus', k(house))}${node(240, 205, '#34d399', soc == null ? 'Akku' : 'Akku ' + num(soc, 0) + ' %', k(bat))}${node(400, 205, net > 0 ? '#f87171' : '#a78bfa', 'Netz', k(net))}</svg>`;
 }
 
 async function viewConsumers() {

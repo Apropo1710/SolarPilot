@@ -24,6 +24,9 @@ Preisauswertung Amortisation, Jahresvergleiche, Rekorde, Trends.
 - Passwort im Admin änderbar (aktuell nur über Umgebungsvariable)
 - Zähler-Verbraucher (kWh statt W)
 
+## Behoben nach Gerätetest
+- Energiefluss auf breiten Bildschirmen abgeschnitten, "NaN" bei fehlendem Netzwert.
+
 ## Getestet
 - CI (Node-Tests, 10 Stück): lokal bestanden (Zeitzonen, Preise, Kostenverteilung, Login, API). GitHub-Lauf (Tests + Docker-Image bauen und nach ghcr pushen): grün.
 - Browser-Test mit Fake-InfluxDB: Übersicht und Verbraucher gerendert (Handybreite).
