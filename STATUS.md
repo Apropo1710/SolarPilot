@@ -52,7 +52,7 @@ Watchtower prüft alle 2 Minuten und aktualisiert automatisch (Nutzer verlangt a
 - Klimageräte-Kurven auf Plausibilität prüfen lassen.
 
 ## Sammelliste (gebündelt umsetzen, nicht einzeln pushen)
-- Layout nutzt volle Bildschirmbreite statt `main{max-width:1000px}` (public/style.css). Auf großen Bildschirmen Kacheln/Diagramme breiter, Energiefluss bleibt begrenzt (`#flow svg{max-width:520px}`), Diagramm-Höhe ggf. mitwachsen lassen. Wunsch Nutzer 12.12.
+- Layout nutzt volle Bildschirmbreite statt `main{max-width:1000px}` (public/style.css). Nur die Breite wächst: Schriftgröße, Kachelgröße und Abstände bleiben wie jetzt (Nutzer 12.12.: gefällt ihm). Mehr Kacheln nebeneinander statt größere, Diagramm breiter, Energiefluss bleibt begrenzt (`#flow svg{max-width:520px}`).
 - Energiefluss: Laufrichtung der Netz-Linie vertauscht (public/app.js, `flow()`: Pfad Netz hat `rev = net < 0`, muss `net > 0` sein: Bezug läuft vom Netz zum Haus-Knoten, Einspeisung zum Netz). Andere Linien geprüft, stimmen.
 - Vollbild-Knopf an/aus (Fullscreen API), damit Browserleiste verschwindet; auf Geräten ohne Unterstützung (iPhone-Safari) Knopf ausblenden. Läuft über http, kein HTTPS geplant (Nutzer 12.12.)
 - Hinweis „Verbraucher zusammen größer als Hausverbrauch … Rest auf 0 gesetzt“ ganz entfernen (Nutzer 12.12.: verwirrt nur; Rest bleibt still auf 0 begrenzt)
