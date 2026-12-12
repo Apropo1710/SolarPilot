@@ -21,6 +21,7 @@ Läuft als ein Container auf der Synology NAS, im Browser und als installierbare
 | `SECURE_COOKIE` | `1` hinter HTTPS |
 
 ## Start auf der Synology (Container Manager → Projekt)
+Vorher in File Station den Ordner `docker/solarpilot/data` anlegen. Die DSM legt Bind-Mount-Ordner nicht selbst an (Fehler "Bind mount failed ... does not exist").
 Das Image baut GitHub Actions bei jedem Push auf `main`: `ghcr.io/apropo1710/solarpilot:latest` (Paket einmalig auf „öffentlich“ stellen).
 Compose als einzeilige JSON (DSM-Editor):
 
