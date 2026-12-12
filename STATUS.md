@@ -1,6 +1,6 @@
 # Status
 
-Stand: 12.12.2026. Version 0.1 geschrieben. Gerätetest steht aus.
+Stand: 12.12.2026. Version 0.2 gebaut, läuft auf der NAS (Watchtower aktualisiert automatisch).
 
 ## Entschieden
 - Node.js ohne Abhängigkeiten (eingebautes SQLite), ein Container, Frontend ohne Build, eigene SVG-Liniendiagramme.
@@ -18,22 +18,20 @@ Stand: 12.12.2026. Version 0.1 geschrieben. Gerätetest steht aus.
 - Shelly-Steckdosen: ioBroker-Skript nötig, das sie in die InfluxDB schreibt.
 
 ## Nächste Schritte
-Preisauswertung Amortisation, Jahresvergleiche, Rekorde, Trends.
+Trends, Klimageräte-Werte am Gerät prüfen, Shelly-Verbraucher, Strompreisbremse.
+
+## Version 0.2 (12.12.)
+- Diagramme in echter Pixelbreite mit Einheit, umschaltbar Leistung/Energie und Kosten (Übersicht, Verbraucher).
+- Finanzen (Nutzen, Amortisation mit Anschaffungskosten), Vergleich (Jahre als Linien), Rekorde, Autarkie und Eigenverbrauch.
+- Einspeisevergütung als Einzelwert, Preise brutto mit Netto-Umschalter, Hinweis "Gespeichert" verschwindet, ETag für Dateien, Abmelden oben.
 
 ## Sammelliste (Kleinigkeiten, gebündelt umsetzen)
 - Passwort im Admin änderbar (aktuell nur über Umgebungsvariable)
 - Zähler-Verbraucher (kWh statt W)
-- Preiseingabe mit Umschalter Netto/Brutto (Rechnungswerte direkt übernehmen, App rechnet mit 1,19 um)
-- "Gespeichert"-Hinweis nach ca. 3 Sekunden ausblenden; bei erneutem Speichern wieder anzeigen (Preise und Verbraucher)
-- Einspeisevergütung als einzelner fester Wert in den Einstellungen statt je Preis-Zeitraum (Nutzerwunsch). Migration: bisherigen Wert des neuesten Zeitraums übernehmen.
-- Diagramme in echter Pixelbreite zeichnen (viewBox = Containerbreite), damit Schrift überall gleich groß ist; Linien-Tooltip und Achsenbeschriftung dabei prüfen
-- Statische Dateien mit ETag oder Versionsnummer ausliefern, damit Browser nach Updates nicht alte app.js zeigen
-- Abmelden-Button zusätzlich oben neben den Reitern (offen, Nutzer fragen)
-
-## Behoben nach Gerätetest
-- Energiefluss auf breiten Bildschirmen abgeschnitten, "NaN" bei fehlendem Netzwert.
+- Strompreisbremse/Entlastungsbetrag 2023 abbilden (optional)
+- Shelly-Steckdosen: ioBroker-Skript, wenn Datenpunkte bekannt
 
 ## Getestet
-- CI (Node-Tests, 10 Stück): lokal bestanden (Zeitzonen, Preise, Kostenverteilung, Login, API). GitHub-Lauf (Tests + Docker-Image bauen und nach ghcr pushen): grün.
-- Browser-Test mit Fake-InfluxDB: Übersicht und Verbraucher gerendert (Handybreite).
-- Gerätetest mit echter InfluxDB auf der NAS: nichts.
+- CI: 13 Node-Tests (Zeitzonen, Preise, Kosten, Login, Einstellungen, ETag, API) lokal grün; GitHub-Lauf nach Push prüfen.
+- Browser-Test (Headless Chrome, erfundene InfluxDB-Daten): Übersicht, Kosten-Modus, Finanzen, Vergleich, Einstellungen gerendert. Zahlen dort sind nicht echt.
+- Gerätetest (Nutzer, 12.12.): Version 0.1 läuft auf der NAS mit echten Daten (Übersicht, Verbraucher, Preise eingetragen). Version 0.2 noch nicht auf dem Gerät gesehen.

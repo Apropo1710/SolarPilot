@@ -2,7 +2,7 @@ const $ = s => document.querySelector(s), main = $('#main'), tip = $('#tip');
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const num = (v, d = 1) => v == null ? '–' : v.toLocaleString('de-DE', { minimumFractionDigits: d, maximumFractionDigits: d });
 const eur = v => v == null ? '–' : v.toLocaleString('de-DE', { style: 'currency', currency: 'EUR' });
-let me = { admin: false }, timers = [], state = { range: 'day', date: new Date().toLocaleDateString('sv-SE') };
+let me = { admin: false }, timers = [], state = { range: 'day', mode: 'power', date: new Date().toLocaleDateString('sv-SE') };
 
 async function api(path, opt = {}) {
   const r = await fetch('/api' + path, { ...opt, headers: { 'Content-Type': 'application/json' }, body: opt.body ? JSON.stringify(opt.body) : undefined });
@@ -13,34 +13,50 @@ async function api(path, opt = {}) {
 }
 const clearTimers = () => { timers.forEach(clearInterval); timers = []; };
 
-// ---------- Diagramm: Linien mit Fläche, Tooltip per Maus/Touch ----------
-function lineChart(el, { labels, series, unit, h = 240, fmt = v => num(v, 2) }) {
-  const W = 560, L = 44, R = 10, T = 10, B = 24, n = labels.length;
-  const all = series.flatMap(s => s.values).filter(v => v != null);
-  const max = Math.max(0.1, ...all) * 1.1, x = i => L + (n < 2 ? 0 : i / (n - 1) * (W - L - R)), y = v => h - B - v / max * (h - B - T);
-  let g = '';
-  for (let i = 0; i <= 4; i++) { const yy = y(max * i / 4); g += `<line x1="${L}" x2="${W - R}" y1="${yy}" y2="${yy}" stroke="#232c47"/><text x="${L - 6}" y="${yy + 4}" fill="#8b95b3" font-size="13" text-anchor="end">${num(max * i / 4, max < 3 ? 1 : 0)}</text>`; }
-  const step = Math.ceil(n / 8);
-  labels.forEach((l, i) => { if (i % step === 0) g += `<text x="${x(i)}" y="${h - 6}" fill="#8b95b3" font-size="13" text-anchor="middle">${esc(l)}</text>`; });
-  for (const s of series) {
-    let d = '', pen = false;
-    s.values.forEach((v, i) => { if (v == null) { pen = false; return; } d += `${pen ? 'L' : 'M'}${x(i).toFixed(1)} ${y(v).toFixed(1)}`; pen = true; });
-    if (s.area && d) g += `<path d="${d}L${x(n - 1)} ${y(0)}L${x(0)} ${y(0)}Z" fill="${s.color}" opacity=".13"/>`;
-    g += `<path d="${d}" fill="none" stroke="${s.color}" stroke-width="2.4" stroke-linejoin="round"/>`;
-    if (n === 1) s.values.forEach((v, i) => { if (v != null) g += `<circle cx="${x(i)}" cy="${y(v)}" r="4" fill="${s.color}"/>`; });
-  }
-  el.innerHTML = `<svg viewBox="0 0 ${W} ${h}">${g}</svg>`;
-  const svg = el.firstChild;
-  const show = e => {
-    const r = svg.getBoundingClientRect(), px = (e.clientX - r.left) / r.width * W;
-    const i = Math.max(0, Math.min(n - 1, Math.round((px - L) / (W - L - R) * (n - 1))));
-    tip.textContent = labels[i] + '\n' + series.map(s => `${s.name}: ${s.values[i] == null ? '–' : fmt(s.values[i])} ${unit}`).join('\n');
-    tip.style.display = 'block'; tip.style.left = Math.min(e.clientX + 12, innerWidth - 190) + 'px'; tip.style.top = Math.max(8, e.clientY - 60) + 'px';
+// ---------- Diagramm: echte Pixelbreite, Einheit oben links, Tooltip per Maus/Touch ----------
+let charts = [];
+function niceMax(v) { if (v <= 0) return 1; const p = 10 ** Math.floor(Math.log10(v)), f = v / p; return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 4 ? 4 : f <= 8 ? 8 : 10) * p; }
+function lineChart(el, o) {
+  const draw = () => {
+    const { labels, series, unit } = o, n = labels.length;
+    const W = Math.max(280, el.clientWidth || 600), h = W < 520 ? 230 : 270, T = 24, B = 28, R = 26;
+    const all = series.flatMap(s => s.values).filter(v => v != null);
+    const max = niceMax(Math.max(0.0001, ...all)); let dec = 0; while (dec < 4 && Math.abs(Number((max / 4).toFixed(dec)) - max / 4) > 1e-9) dec++;
+    const L = 16 + num(max, dec).length * 7.5;
+    const x = i => L + (n < 2 ? 0 : i / (n - 1) * (W - L - R)), y = v => h - B - v / max * (h - B - T);
+    let g = `<text x="${L - 6}" y="12" fill="#8b95b3" font-size="12" text-anchor="end">${esc(unit)}</text>`;
+    for (let i = 0; i <= 4; i++) { const yy = y(max * i / 4); g += `<line x1="${L}" x2="${W - R}" y1="${yy}" y2="${yy}" stroke="#232c47"/><text x="${L - 6}" y="${yy + 4}" fill="#8b95b3" font-size="12" text-anchor="end">${num(max * i / 4, dec)}</text>`; }
+    const step = Math.max(1, Math.ceil(n / Math.max(2, Math.floor((W - L - R) / 62))));
+    labels.forEach((l, i) => { if (i % step === 0) g += `<text x="${x(i)}" y="${h - 8}" fill="#8b95b3" font-size="12" text-anchor="middle">${esc(l)}</text>`; });
+    for (const s of series) {
+      let d = '', pen = false;
+      s.values.forEach((v, i) => { if (v == null) { pen = false; return; } d += `${pen ? 'L' : 'M'}${x(i).toFixed(1)} ${y(v).toFixed(1)}`; pen = true; });
+      if (s.area && d) g += `<path d="${d}L${x(n - 1)} ${y(0)}L${x(0)} ${y(0)}Z" fill="${s.color}" opacity=".13"/>`;
+      g += `<path d="${d}" fill="none" stroke="${s.color}" stroke-width="2.2" stroke-linejoin="round"/>`;
+      if (n === 1) s.values.forEach((v, i) => { if (v != null) g += `<circle cx="${x(i)}" cy="${y(v)}" r="4" fill="${s.color}"/>`; });
+    }
+    el.innerHTML = `<svg viewBox="0 0 ${W} ${h}" width="${W}" height="${h}">${g}</svg>`;
+    const svg = el.firstChild;
+    const show = e => {
+      const r = svg.getBoundingClientRect(), px = e.clientX - r.left;
+      const i = Math.max(0, Math.min(n - 1, Math.round((px - L) / (W - L - R) * (n - 1))));
+      tip.textContent = labels[i] + '\n' + series.map(s => `${s.name}: ${s.values[i] == null ? '–' : num(s.values[i], 2)} ${unit}`).join('\n');
+      tip.style.display = 'block'; tip.style.left = Math.min(e.clientX + 12, innerWidth - 200) + 'px'; tip.style.top = Math.max(8, e.clientY - 60) + 'px';
+    };
+    svg.addEventListener('pointermove', show); svg.addEventListener('pointerdown', show);
+    svg.addEventListener('pointerleave', () => tip.style.display = 'none');
   };
-  svg.addEventListener('pointermove', show); svg.addEventListener('pointerdown', show);
-  svg.addEventListener('pointerleave', () => tip.style.display = 'none');
+  charts.push(draw); draw();
 }
+let rt; addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => charts.forEach(f => f()), 150); });
 const legend = s => `<div class="muted">${s.map(x => `<span class="dot" style="background:${x.color};margin-left:10px"></span>${esc(x.name)}`).join('')}</div>`;
+const flash = (el, msg) => { el.textContent = msg; clearTimeout(el._t); el._t = setTimeout(() => el.textContent = '', 3000); };
+function modeBar(onChange) {
+  const el = document.createElement('div'); el.className = 'seg';
+  el.innerHTML = `<button data-m="power" class="${state.mode === 'power' ? 'on' : ''}">${state.range === 'day' ? 'Leistung' : 'Energie'}</button><button data-m="cost" class="${state.mode === 'cost' ? 'on' : ''}">Kosten</button>`;
+  el.onclick = e => { const b = e.target.closest('button'); if (b) { state.mode = b.dataset.m; onChange(); } };
+  return el;
+}
 
 // ---------- Zeitraum-Auswahl ----------
 function shiftDate(date, range, dir) {
@@ -72,19 +88,22 @@ function label(b, gran) {
 }
 
 // ---------- Ansichten ----------
+const pct = v => v == null || !isFinite(v) ? '–' : num(Math.max(0, Math.min(100, v)), 0) + ' %';
+const tile = (k, v, u = '', c = '') => `<div class="card"><div class="k">${k}</div><div class="v"${c ? ` style="color:${c}"` : ''}>${v} <small>${u}</small></div></div>`;
+const noData = '<div class="muted" style="padding:30px 0">Keine Daten in diesem Zeitraum.</div>';
+const chartTitle = (isH, cost) => cost ? 'Kosten in € (ohne Grundpreis)' : isH ? 'Leistung in kW (Stundenmittel)' : 'Energie in kWh';
+
 async function viewHome() {
-  main.innerHTML = `<div class="grid" id="tiles"></div><div class="card"><div class="k">Energiefluss</div><div id="flow"></div></div><div class="card" id="chartCard"><div id="pk"></div><div id="ttl" class="k" style="margin:4px 0"></div><div id="ch"></div><div id="lg"></div><div id="msg"></div></div><div class="grid" id="sums"></div>`;
-  $('#chartCard').querySelector('#pk').replaceWith(picker(() => viewHome()));
+  main.innerHTML = `<div class="grid" id="tiles"></div><div class="card"><div class="k">Energiefluss</div><div id="flow"></div></div><div class="card"><div id="pk"></div><div id="mb"></div><div id="ttl" class="k" style="margin:4px 0"></div><div class="k" id="ct" style="margin:2px 0 6px"></div><div id="ch"></div><div id="lg"></div><div id="msg"></div></div><div class="grid" id="sums"></div>`;
+  $('#pk').replaceWith(picker(() => viewHome())); $('#mb').replaceWith(modeBar(() => viewHome()));
   const liveTick = async () => {
     try {
       const { values: v, ageSec } = await api('/live'), kw = k => v[k] == null ? null : v[k] / 1000;
       const pv = kw('pv'), house = kw('house'), imp = kw('import'), exp = kw('export'), ch = kw('charge'), dis = kw('discharge');
       const bat = ch != null || dis != null ? (ch || 0) - (dis || 0) : null, net = imp != null || exp != null ? (imp || 0) - (exp || 0) : null;
-      $('#tiles').innerHTML = `
-        <div class="card"><div class="k">Erzeugung</div><div class="v" style="color:var(--pv)">${num(pv, 2)} <small>kW</small></div></div>
-        <div class="card"><div class="k">Hausverbrauch</div><div class="v" style="color:var(--house)">${num(house, 2)} <small>kW</small></div></div>
-        <div class="card"><div class="k">Akku</div><div class="v" style="color:var(--bat)">${v.soc == null ? '–' : num(v.soc, 0)} <small>% ${bat == null ? '' : bat > 0.02 ? '· lädt ' + num(bat, 2) + ' kW' : bat < -0.02 ? '· entlädt ' + num(-bat, 2) + ' kW' : ''}</small></div></div>
-        <div class="card"><div class="k">Netz</div><div class="v" style="color:${net > 0 ? 'var(--grid)' : 'var(--feed)'}">${num(net == null ? null : Math.abs(net), 2)} <small>kW ${net == null ? '' : net > 0.02 ? 'Bezug' : net < -0.02 ? 'Einspeisung' : ''}</small></div></div>`;
+      $('#tiles').innerHTML = tile('Erzeugung', num(pv, 2), 'kW', 'var(--pv)') + tile('Hausverbrauch', num(house, 2), 'kW', 'var(--house)')
+        + tile('Akku', v.soc == null ? '–' : num(v.soc, 0), `% ${bat == null ? '' : bat > 0.02 ? '· lädt ' + num(bat, 2) + ' kW' : bat < -0.02 ? '· entlädt ' + num(-bat, 2) + ' kW' : ''}`, 'var(--bat)')
+        + tile('Netz', num(net == null ? null : Math.abs(net), 2), `kW ${net == null ? '' : net > 0.02 ? 'Bezug' : net < -0.02 ? 'Einspeisung' : ''}`, net > 0 ? 'var(--grid)' : 'var(--feed)');
       $('#flow').innerHTML = flow({ pv, house, bat, net, soc: v.soc }) + (ageSec == null ? '<div class="warn">Keine Live-Werte der letzten 30 Minuten.</div>' : `<div class="muted">Stand vor ${ageSec} s</div>`);
     } catch (e) { $('#tiles').innerHTML = `<div class="err">Live-Werte: ${esc(e.message)}</div>`; }
   };
@@ -92,15 +111,18 @@ async function viewHome() {
   try {
     const r = await api(`/range?range=${state.range}&date=${state.date}`);
     $('#ttl').textContent = title(r);
-    const bs = r.buckets, labels = bs.map(b => label(b, r.gran)), isH = r.gran === 'hour';
-    const S = [{ name: 'Erzeugung', color: '#fbbf24', values: bs.map(b => b.pv), area: true }, { name: 'Verbrauch', color: '#60a5fa', values: bs.map(b => b.house) }, { name: 'Netzbezug', color: '#f87171', values: bs.map(b => b.import) }, { name: 'Einspeisung', color: '#a78bfa', values: bs.map(b => b.export) }];
-    if (!bs.length) $('#ch').innerHTML = '<div class="muted" style="padding:30px 0">Keine Daten in diesem Zeitraum.</div>';
-    else lineChart($('#ch'), { labels, series: S, unit: isH ? 'kW' : 'kWh' });
+    const bs = r.buckets, labels = bs.map(b => label(b, r.gran)), isH = r.gran === 'hour', cost = state.mode === 'cost';
+    $('#ct').textContent = chartTitle(isH, cost);
+    const S = cost
+      ? [{ name: 'Netzkosten', color: '#f87171', values: bs.map(b => b.cost?.gridCost ?? null) }, { name: 'Einspeisevergütung', color: '#a78bfa', values: bs.map(b => b.cost?.feedRevenue ?? null) }, { name: 'Ersparnis', color: '#34d399', values: bs.map(b => b.cost?.saving ?? null), area: true }]
+      : [{ name: 'Erzeugung', color: '#fbbf24', values: bs.map(b => b.pv), area: true }, { name: 'Verbrauch', color: '#60a5fa', values: bs.map(b => b.house) }, { name: 'Netzbezug', color: '#f87171', values: bs.map(b => b.import) }, { name: 'Einspeisung', color: '#a78bfa', values: bs.map(b => b.export) }];
+    if (!bs.length) $('#ch').innerHTML = noData; else lineChart($('#ch'), { labels, series: S, unit: cost ? '€' : isH ? 'kW' : 'kWh' });
     $('#lg').innerHTML = legend(S);
     const t = r.totals, c = t.cost;
-    $('#sums').innerHTML = [['Erzeugung', t.pv, 'kWh'], ['Verbrauch', t.house, 'kWh'], ['Netzbezug', t.import, 'kWh'], ['Einspeisung', t.export, 'kWh']].map(([k, v, u]) => `<div class="card"><div class="k">${k}</div><div class="v">${num(v)} <small>${u}</small></div></div>`).join('')
-      + (c ? [['Netzkosten', c.gridCost], ['Einspeisevergütung', c.feedRevenue], ['Ersparnis durch Eigenverbrauch', c.saving]].map(([k, v]) => `<div class="card"><div class="k">${k}</div><div class="v">${eur(v)}</div></div>`).join('') : '');
-    if (t.unpricedHours) $('#msg').innerHTML = `<div class="warn">Für ${t.unpricedHours} Stunden gibt es keinen gültigen Preis, deshalb fehlen dort die Kosten. Preise unter „Preise“ eintragen.</div>`;
+    $('#sums').innerHTML = tile('Erzeugung', num(t.pv), 'kWh') + tile('Verbrauch', num(t.house), 'kWh') + tile('Netzbezug', num(t.import), 'kWh') + tile('Einspeisung', num(t.export), 'kWh')
+      + tile('Autarkie', pct(t.house ? (t.house - t.import) / t.house * 100 : null)) + tile('Eigenverbrauch', pct(t.pv ? (t.pv - t.export) / t.pv * 100 : null))
+      + (c ? tile('Netzkosten', eur(c.gridCost)) + tile('Grundpreis', eur(c.base)) + tile('Einspeisevergütung', eur(c.feedRevenue)) + tile('Ersparnis durch Eigenverbrauch', eur(c.saving)) : '');
+    if (t.unpricedHours) $('#msg').innerHTML = `<div class="warn">Für ${t.unpricedHours} Stunden gibt es keinen gültigen Preis, deshalb fehlen dort die Kosten. Preise unter „Einstellungen“ eintragen.</div>`;
   } catch (e) { $('#ch').innerHTML = `<div class="err">${esc(e.message)}</div>`; }
 }
 function flow({ pv, house, bat, net, soc }) {
@@ -114,16 +136,19 @@ function flow({ pv, house, bat, net, soc }) {
     ${node(240, 45, '#fbbf24', 'PV', k(pv))}${node(80, 205, '#60a5fa', 'Haus', k(house))}${node(240, 205, '#34d399', soc == null ? 'Akku' : 'Akku ' + num(soc, 0) + ' %', k(bat))}${node(400, 205, net > 0 ? '#f87171' : '#a78bfa', 'Netz', k(net))}</svg>`;
 }
 
+
 async function viewConsumers() {
-  main.innerHTML = `<div id="pk"></div><div class="card"><div class="k" id="ttl"></div><div id="ch"></div><div id="lg"></div></div><div class="card tbl" id="tb"></div><div id="msg"></div>`;
-  $('#pk').replaceWith(picker(() => viewConsumers()));
+  main.innerHTML = `<div class="card"><div id="pk"></div><div id="mb"></div><div id="ttl" class="k" style="margin:4px 0"></div><div class="k" id="ct" style="margin:2px 0 6px"></div><div id="ch"></div><div id="lg"></div></div><div class="card tbl" id="tb"></div><div id="msg"></div>`;
+  $('#pk').replaceWith(picker(() => viewConsumers())); $('#mb').replaceWith(modeBar(() => viewConsumers()));
   try {
     const r = await api(`/range?range=${state.range}&date=${state.date}`);
     $('#ttl').textContent = title(r);
+    const cost = state.mode === 'cost', isH = r.gran === 'hour';
+    $('#ct').textContent = cost ? 'Netzkosten je Verbraucher in €' : chartTitle(isH, false);
     const cs = [...r.consumers.map(c => ({ id: c.id, name: c.name, color: c.color })), { id: 'rest', name: 'Rest vom Haus', color: '#8b95b3' }];
-    const val = (b, id) => id === 'rest' ? b.rest : b.cons[id], isH = r.gran === 'hour';
+    const val = (b, id) => cost ? (b.cost?.cons?.[id] ?? null) : id === 'rest' ? b.rest : b.cons[id];
     const S = cs.map(c => ({ name: c.name, color: c.color, values: r.buckets.map(b => val(b, c.id)) }));
-    if (r.buckets.length) lineChart($('#ch'), { labels: r.buckets.map(b => label(b, r.gran)), series: S, unit: isH ? 'kW' : 'kWh' }); else $('#ch').innerHTML = '<div class="muted" style="padding:30px 0">Keine Daten in diesem Zeitraum.</div>';
+    if (r.buckets.length) lineChart($('#ch'), { labels: r.buckets.map(b => label(b, r.gran)), series: S, unit: cost ? '€' : isH ? 'kW' : 'kWh' }); else $('#ch').innerHTML = noData;
     $('#lg').innerHTML = legend(S);
     const t = r.totals, tc = t.cost?.cons || {};
     $('#tb').innerHTML = `<table><tr><th>Verbraucher</th><th class="n">kWh</th><th class="n">Anteil</th><th class="n">Netzkosten</th></tr>${cs.map(c => { const k = c.id === 'rest' ? t.rest : t.cons[c.id]; return `<tr><td><span class="dot" style="background:${c.color}"></span>${esc(c.name)}</td><td class="n">${num(k)}</td><td class="n">${t.house ? num((k ?? 0) / t.house * 100, 0) + ' %' : '–'}</td><td class="n">${eur(tc[c.id])}</td></tr>`; }).join('')}
@@ -135,31 +160,81 @@ async function viewConsumers() {
   } catch (e) { $('#tb').innerHTML = `<div class="err">${esc(e.message)}</div>`; }
 }
 
+async function viewFinance() {
+  main.innerHTML = `<div class="grid" id="t1"></div><div class="grid" id="t2"></div><div class="card"><div class="k">Kumulierter Nutzen in € seit Beginn der Daten</div><div id="ch" style="margin-top:6px"></div><div id="lg"></div></div><div id="msg"></div>`;
+  try {
+    const [r, st] = await Promise.all([api('/range?range=all'), api('/settings')]);
+    const bs = r.buckets, t = r.totals, c = t.cost;
+    if (!c) { $('#msg').innerHTML = '<div class="warn">Noch keine Kosten berechenbar: Bitte unter „Einstellungen“ Preise eintragen.</div>'; return; }
+    const benefit = b => b.cost ? (b.cost.saving ?? 0) + (b.cost.feedRevenue ?? 0) : 0, total = (c.saving ?? 0) + (c.feedRevenue ?? 0);
+    $('#t1').innerHTML = tile('Nutzen gesamt', eur(total), '', 'var(--bat)') + tile('Ersparnis (Eigenverbrauch)', eur(c.saving)) + tile('Einspeisevergütung', eur(c.feedRevenue)) + tile('Netzkosten (Arbeitspreis)', eur(c.gridCost)) + tile('Grundpreis', eur(c.base));
+    let cum = 0; const cumV = bs.map(b => cum += benefit(b));
+    const S = [{ name: 'Nutzen kumuliert', color: '#34d399', values: cumV, area: true }];
+    if (st.invest_eur) {
+      S.push({ name: 'Anschaffungskosten', color: '#8b95b3', values: bs.map(() => st.invest_eur) });
+      const last12 = bs.slice(-13, -1).reduce((s, b) => s + benefit(b), 0), rest = st.invest_eur - total;
+      $('#t2').innerHTML = tile('Amortisiert', pct(total / st.invest_eur * 100), '', 'var(--pv)') + tile('Noch offen', eur(Math.max(0, rest)))
+        + tile('Prognose', rest <= 0 ? 'erreicht' : last12 > 0 ? num(rest / last12, 1) : '–', rest <= 0 || last12 <= 0 ? '' : 'Jahre bis Amortisation (nach Nutzen der letzten 12 Monate)');
+    } else $('#t2').innerHTML = '<div class="card muted">Für die Amortisation trage unter „Einstellungen“ die Anschaffungskosten deiner Anlage ein.</div>';
+    lineChart($('#ch'), { labels: bs.map(b => label(b, 'month')), series: S, unit: '€' });
+    $('#lg').innerHTML = legend(S);
+    let m = '<div class="muted">Nutzen = Ersparnis durch Eigenverbrauch (selbst genutzte kWh mal damaliger Bezugspreis) plus Einspeisevergütung. Der Grundpreis fällt auch ohne Anlage an und zählt nicht mit.</div>';
+    if (t.unpricedHours) m += `<div class="warn">Für ${t.unpricedHours} Stunden fehlt ein gültiger Preis, dort ist kein Nutzen berechnet.</div>`;
+    $('#msg').innerHTML = m;
+  } catch (e) { $('#t1').innerHTML = `<div class="err">${esc(e.message)}</div>`; }
+}
+
+const MONTHS = ['Jan', 'Feb', 'Mär', 'Apr', 'Mai', 'Jun', 'Jul', 'Aug', 'Sep', 'Okt', 'Nov', 'Dez'], PAL = ['#8b95b3', '#a78bfa', '#60a5fa', '#34d399', '#fbbf24', '#f87171', '#22d3ee'];
+let cmp = 'pv';
+async function viewCompare() {
+  main.innerHTML = `<div class="card"><div class="seg" id="mt"></div><div class="k" id="ct" style="margin:6px 0"></div><div id="ch"></div><div id="lg"></div></div><div class="card tbl" id="rec"></div>`;
+  const M = { pv: ['Erzeugung', 'kWh', b => b.pv], house: ['Verbrauch', 'kWh', b => b.house], import: ['Netzbezug', 'kWh', b => b.import], export: ['Einspeisung', 'kWh', b => b.export], saving: ['Ersparnis', '€', b => b.cost?.saving ?? null] };
+  $('#mt').innerHTML = Object.entries(M).map(([k, v]) => `<button data-k="${k}" class="${cmp === k ? 'on' : ''}">${v[0]}</button>`).join('');
+  $('#mt').onclick = e => { const b = e.target.closest('button'); if (b) { cmp = b.dataset.k; viewCompare(); } };
+  try {
+    const [r, rec] = await Promise.all([api('/range?range=all'), api('/records')]);
+    const [name, unit, f] = M[cmp], years = [...new Set(r.buckets.map(b => b.key.slice(0, 4)))];
+    $('#ct').textContent = `${name} je Monat in ${unit}, ein Jahr pro Linie`;
+    const S = years.map((y, i) => ({ name: y, color: PAL[(PAL.length - years.length + i + PAL.length) % PAL.length], values: MONTHS.map((_, m) => { const b = r.buckets.find(x => x.key === `${y}-${String(m + 1).padStart(2, '0')}`); return b ? f(b) : null; }) }));
+    lineChart($('#ch'), { labels: MONTHS, series: S, unit }); $('#lg').innerHTML = legend(S);
+    const d = k => new Date(k + 'T12:00').toLocaleDateString('de-DE', { day: 'numeric', month: 'long', year: 'numeric' }), mo = k => new Date(k + '-01T12:00').toLocaleDateString('de-DE', { month: 'long', year: 'numeric' });
+    const row = (l, x, fmt) => x ? `<tr><td>${l}</td><td>${fmt(x.key)}</td><td class="n">${num(x.v)} kWh</td></tr>` : '';
+    $('#rec').innerHTML = `<div class="k" style="margin-bottom:6px">Rekorde</div><table>${row('Bester Erzeugungstag', rec.day.pv, d)}${row('Höchster Verbrauch an einem Tag', rec.day.house, d)}${row('Höchster Netzbezug an einem Tag', rec.day.import, d)}${row('Höchste Einspeisung an einem Tag', rec.day.export, d)}${row('Bester Erzeugungsmonat', rec.month.pv, mo)}${row('Höchster Verbrauch in einem Monat', rec.month.house, mo)}</table><div class="muted" style="margin-top:6px">Nur vollständige Tage und Monate.</div>`;
+  } catch (e) { $('#ch').innerHTML = `<div class="err">${esc(e.message)}</div>`; }
+}
+
 async function viewAdmin() {
   if (!me.admin) return viewLogin();
-  const [prices, cons] = await Promise.all([api('/prices'), api('/consumers')]);
-  main.innerHTML = `<div class="card tbl"><div class="k">Preis-Zeiträume</div><p class="muted">Jede Stunde wird mit dem Preis gerechnet, der an diesem Tag gültig war. Eintrag mit „gültig ab“, bis ein neuerer beginnt.</p>
-    <table id="pt"><tr><th>Gültig ab</th><th>Bezug ct/kWh</th><th>Grundpreis €/Monat</th><th>Einspeisung ct/kWh</th><th></th></tr></table>
+  const [prices, cons, st] = await Promise.all([api('/prices'), api('/consumers'), api('/settings')]);
+  main.innerHTML = `<div class="card tbl"><div class="k">Preis-Zeiträume</div><p class="muted">Jede Stunde wird mit dem Preis gerechnet, der an diesem Tag gültig war. Ein Eintrag gilt, bis ein neuerer beginnt. Preise brutto eintragen (inklusive 19 % USt), so wie sie ein Privatkunde zahlt. Eventuelle Stromsteuer zum Arbeitspreis dazurechnen.</p>
+    <table id="pt"><tr><th>Gültig ab</th><th>Bezug ct/kWh</th><th>Grundpreis €/Monat</th><th></th></tr></table>
+    <p><label class="muted"><input type="checkbox" id="net" style="width:auto;min-width:0"> Die eingegebenen Werte sind netto (19 % USt wird beim Speichern aufgeschlagen)</label></p>
     <p class="row"><button class="btn g" id="addP">+ Zeitraum</button><button class="btn" id="saveP">Speichern</button><span id="mP" class="muted"></span></p></div>
-    <div class="card tbl"><div class="k">Verbraucher</div><p class="muted">Messreihen in der InfluxDB. „Rest vom Haus“ wird automatisch berechnet. Leistung in Watt.</p>
+    <div class="card tbl"><div class="k">Allgemein</div><table><tr><td>Einspeisevergütung ct/kWh</td><td><input id="feed" inputmode="decimal" value="${st.feed_ct}"></td></tr><tr><td>Anschaffungskosten der Anlage € (optional, für die Amortisation)</td><td><input id="inv" inputmode="decimal" value="${st.invest_eur ?? ''}"></td></tr></table>
+    <p class="row"><button class="btn" id="saveS">Speichern</button><span id="mS" class="muted"></span></p></div>
+    <div class="card tbl"><div class="k">Verbraucher</div><p class="muted">Messreihen in der InfluxDB (Leistung in Watt). „Rest vom Haus“ wird automatisch berechnet.</p>
     <table id="ct"><tr><th>Name</th><th>Measurement</th><th>Feld</th><th>Farbe</th><th></th></tr></table>
     <p class="row"><button class="btn g" id="addC">+ Verbraucher</button><button class="btn" id="saveC">Speichern</button><span id="mC" class="muted"></span></p></div>
-    <div class="card"><div class="k">Datenquelle prüfen</div><p class="muted">Zeigt, welche Measurements und Felder in der InfluxDB liegen. Damit stellen wir die Feldnamen richtig ein.</p><button class="btn g" id="chk">Prüfen</button><pre id="sch" class="muted" style="white-space:pre-wrap"></pre></div>
-    <div class="card"><button class="btn g" id="out">Abmelden</button></div>`;
-  const pr = (p = {}) => `<tr><td><input type="date" value="${esc(p.valid_from || '')}"></td><td><input inputmode="decimal" value="${p.buy_ct ?? ''}"></td><td><input inputmode="decimal" value="${p.base_eur_month ?? ''}"></td><td><input inputmode="decimal" value="${p.feed_ct ?? ''}"></td><td><button class="btn g">✕</button></td></tr>`;
+    <div class="card"><div class="k">Datenquelle prüfen</div><p class="muted">Zeigt, welche Measurements und Felder in der InfluxDB liegen.</p><button class="btn g" id="chk">Prüfen</button><pre id="sch" class="muted" style="white-space:pre-wrap"></pre></div>`;
+  const pr = (p = {}) => `<tr><td><input type="date" value="${esc(p.valid_from || '')}"></td><td><input inputmode="decimal" value="${p.buy_ct ?? ''}"></td><td><input inputmode="decimal" value="${p.base_eur_month ?? ''}"></td><td><button class="btn g">✕</button></td></tr>`;
   const cr = (c = {}) => `<tr data-id="${c.id || ''}"><td><input value="${esc(c.name || '')}"></td><td><input value="${esc(c.measurement || '')}"></td><td><input value="${esc(c.field || '')}"></td><td><input type="color" value="${esc(c.color || '#f59e0b')}"></td><td><button class="btn g">✕</button></td></tr>`;
   $('#pt').insertAdjacentHTML('beforeend', prices.map(pr).join('')); $('#ct').insertAdjacentHTML('beforeend', cons.map(cr).join(''));
+  const dec = s => Number(String(s).replace(',', '.')), r4 = v => Math.round(v * 1e4) / 1e4;
   main.onclick = async e => {
     const id = e.target.id, b = e.target.closest('button'); if (!b) return;
     if (b.textContent === '✕') return b.closest('tr').remove();
     if (id === 'addP') $('#pt').insertAdjacentHTML('beforeend', pr({ valid_from: new Date().toLocaleDateString('sv-SE') }));
     if (id === 'addC') $('#ct').insertAdjacentHTML('beforeend', cr({ measurement: '' }));
-    const rows = t => [...t.querySelectorAll('tr')].slice(1).map(r => [...r.querySelectorAll('input')].map(i => i.value));
-    const dec = s => Number(String(s).replace(',', '.'));
-    if (id === 'saveP') try { await api('/prices', { method: 'PUT', body: rows($('#pt')).map(([a, b, c, d]) => ({ valid_from: a, buy_ct: dec(b), base_eur_month: dec(c), feed_ct: dec(d) })) }); $('#mP').textContent = 'Gespeichert'; } catch (x) { $('#mP').textContent = x.message; }
-    if (id === 'saveC') try { const trs = [...$('#ct').querySelectorAll('tr')].slice(1); await api('/consumers', { method: 'PUT', body: trs.map(tr => { const [n, m, f, c] = [...tr.querySelectorAll('input')].map(i => i.value); return { id: tr.dataset.id ? +tr.dataset.id : undefined, name: n, measurement: m, field: f, color: c }; }) }); $('#mC').textContent = 'Gespeichert'; } catch (x) { $('#mC').textContent = x.message; }
+    if (id === 'saveP') try {
+      const f = $('#net').checked ? 1.19 : 1, rows = [...$('#pt').querySelectorAll('tr')].slice(1).map(r => [...r.querySelectorAll('input')].map(i => i.value));
+      const list = rows.map(([a, bu, ba]) => ({ valid_from: a, buy_ct: r4(dec(bu) * f), base_eur_month: r4(dec(ba) * f) }));
+      if (list.some(p => !isFinite(p.buy_ct) || !isFinite(p.base_eur_month))) throw new Error('Bitte alle Zahlen ausfüllen');
+      const saved = await api('/prices', { method: 'PUT', body: list });
+      $('#pt').innerHTML = '<tr><th>Gültig ab</th><th>Bezug ct/kWh</th><th>Grundpreis €/Monat</th><th></th></tr>' + saved.map(pr).join(''); $('#net').checked = false; flash($('#mP'), 'Gespeichert');
+    } catch (x) { flash($('#mP'), x.message); }
+    if (id === 'saveS') try { const iv = $('#inv').value.trim(); await api('/settings', { method: 'PUT', body: { feed_ct: dec($('#feed').value), invest_eur: iv === '' ? null : dec(iv) } }); flash($('#mS'), 'Gespeichert'); } catch (x) { flash($('#mS'), x.message); }
+    if (id === 'saveC') try { const trs = [...$('#ct').querySelectorAll('tr')].slice(1); await api('/consumers', { method: 'PUT', body: trs.map(tr => { const [n, m, f, c] = [...tr.querySelectorAll('input')].map(i => i.value); return { id: tr.dataset.id ? +tr.dataset.id : undefined, name: n, measurement: m, field: f, color: c }; }) }); flash($('#mC'), 'Gespeichert'); } catch (x) { flash($('#mC'), x.message); }
     if (id === 'chk') { $('#sch').textContent = 'Prüfe …'; try { const s = await api('/schema'); $('#sch').textContent = 'Erwartet: ' + s.expected.join(', ') + '\n\nGefunden:\n' + Object.entries(s.found).map(([m, f]) => m + ': ' + f.join(', ')).join('\n'); } catch (x) { $('#sch').textContent = x.message; } }
-    if (id === 'out') { await api('/logout', { method: 'POST' }); me.admin = false; route(); }
   };
 }
 function viewLogin() {
@@ -171,14 +246,15 @@ function viewLogin() {
 }
 
 // ---------- Routing ----------
-const views = { '': viewHome, verbraucher: viewConsumers, preise: viewAdmin };
+const views = { '': viewHome, verbraucher: viewConsumers, finanzen: viewFinance, vergleich: viewCompare, preise: viewAdmin };
 async function route() {
-  clearTimers(); main.onclick = null; tip.style.display = 'none';
+  clearTimers(); charts = []; main.onclick = null; tip.style.display = 'none';
   const h = location.hash.slice(1);
-  $('#nav').innerHTML = [['', 'Übersicht'], ['verbraucher', 'Verbraucher'], ['preise', 'Einstellungen']].map(([k, v]) => `<a href="#${k}" class="${h === k ? 'on' : ''}">${v}</a>`).join('');
+  $('#nav').innerHTML = [['', 'Übersicht'], ['verbraucher', 'Verbraucher'], ['finanzen', 'Finanzen'], ['vergleich', 'Vergleich'], ['preise', 'Einstellungen']].map(([k, v]) => `<a href="#${k}" class="${h === k ? 'on' : ''}">${v}</a>`).join('') + (me.admin ? '<a href="#" id="lo">Abmelden</a>' : '');
   if (!me.admin && me.loginRequired && h !== 'preise') return viewLogin();
   (views[h] || viewHome)();
 }
+$('#nav').addEventListener('click', async e => { if (e.target.id === 'lo') { e.preventDefault(); await api('/logout', { method: 'POST' }); me.admin = false; location.hash = ''; route(); } });
 addEventListener('hashchange', route);
 me = await fetch('/api/me').then(r => r.json()).catch(() => ({ admin: false, loginRequired: true }));
 route();

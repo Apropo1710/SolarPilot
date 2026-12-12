@@ -20,3 +20,4 @@ input{background:var(--bg);border:1px solid var(--line);color:var(--t);border-ra
 .login{max-width:340px;margin:60px auto;display:grid;gap:10px}
 @media(max-width:600px){main{padding:10px}.v{font-size:22px}}
 #flow svg{max-width:520px;margin:0 auto}
+input[type=color]{padding:2px;height:34px;min-width:50px;width:56px}

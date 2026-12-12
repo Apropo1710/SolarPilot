@@ -22,7 +22,7 @@ export function setPrices(db, list) {
   tx(db, () => {
     db.exec('DELETE FROM prices');
     const ins = db.prepare('INSERT INTO prices(valid_from,buy_ct,base_eur_month,feed_ct) VALUES(?,?,?,?)');
-    for (const p of list) ins.run(p.valid_from, p.buy_ct, p.base_eur_month, p.feed_ct);
+    for (const p of list) ins.run(p.valid_from, p.buy_ct, p.base_eur_month, p.feed_ct ?? 0);
   });
 }
 export const getConsumers = db => db.prepare('SELECT * FROM consumers ORDER BY sort,id').all();

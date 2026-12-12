@@ -1,5 +1,6 @@
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
 import { join, extname, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadConfig } from './config.js';
@@ -16,6 +17,9 @@ export function createApp(cfg, { fetchHours = influx.hourly, fetchLast = influx.
   const db = openDb(cfg.dataDir);
   let secret = cfg.sessionSecret || getSetting(db, 'session_secret');
   if (!secret) { secret = newSecret(); setSetting(db, 'session_secret', secret); }
+  // Einspeisevergütung ist ein einzelner Wert (Einstellung); alter Wert aus dem neuesten Preis-Zeitraum wird übernommen.
+  if (getSetting(db, 'feed_ct') == null) { const last = getPrices(db).at(-1); if (last) setSetting(db, 'feed_ct', String(last.feed_ct)); }
+  const settings = () => ({ feed_ct: Number(getSetting(db, 'feed_ct') ?? 0), invest_eur: getSetting(db, 'invest_eur') == null || getSetting(db, 'invest_eur') === '' ? null : Number(getSetting(db, 'invest_eur')) });
   const limiter = makeLimiter();
   const cache = new Map();
   const ic = cfg.influx;
@@ -33,11 +37,13 @@ export function createApp(cfg, { fetchHours = influx.hourly, fetchLast = influx.
     req.on('end', () => { try { ok(s ? JSON.parse(s) : {}); } catch { no(new Error('ungültiges JSON')); } });
   });
 
-  async function rangeData(range, date) {
-    const prices = getPrices(db), consumers = getConsumers(db);
+  async function rangeData(range, date, granOverride) {
+    const feed = settings().feed_ct;
+    const prices = getPrices(db).map(p => ({ ...p, feed_ct: feed })), consumers = getConsumers(db);
     const r = rangeFor(range, date, cfg.tz);
+    if (granOverride) r.gran = granOverride;
     const now = Date.now();
-    const key = JSON.stringify([range, date, prices, consumers]);
+    const key = JSON.stringify([range, date, r.gran, prices, consumers]);
     const hit = cache.get(key);
     const past = r.stop < now - 36e5;
     if (hit && now - hit.at < (past ? 3600e3 : 30e3)) return hit.val;
@@ -57,6 +63,17 @@ export function createApp(cfg, { fetchHours = influx.hourly, fetchLast = influx.
     return val;
   }
 
+  async function records() {
+    const today = localDate(Date.now(), cfg.tz);
+    const [d, m] = await Promise.all([rangeData('all', today, 'day'), rangeData('all', today, 'month')]);
+    const best = (buckets, f, min) => { let b = null; for (const x of buckets) if (x[f] != null && x.hours >= min && (!b || x[f] > b.v)) b = { key: x.key, v: x[f] }; return b; };
+    const full = d.buckets.filter(x => x.key !== today);
+    return {
+      day: { pv: best(full, 'pv', 20), house: best(full, 'house', 20), import: best(full, 'import', 20), export: best(full, 'export', 20) },
+      month: { pv: best(m.buckets.slice(0, -1), 'pv', 600), house: best(m.buckets.slice(0, -1), 'house', 600), import: best(m.buckets.slice(0, -1), 'import', 600), export: best(m.buckets.slice(0, -1), 'export', 600) },
+    };
+  }
+
   async function live() {
     const consumers = getConsumers(db);
     const pairs = [...stdPairs(), ...consumers.map(c => ({ k: 'c' + c.id, m: c.measurement, f: c.field }))];
@@ -67,7 +84,7 @@ export function createApp(cfg, { fetchHours = influx.hourly, fetchLast = influx.
     return { values: v, ageSec: newest ? Math.round((Date.now() - newest) / 1000) : null, consumers };
   }
 
-  const validPrice = p => DATE.test(p.valid_from) && [p.buy_ct, p.base_eur_month, p.feed_ct].every(x => typeof x === 'number' && isFinite(x) && x >= 0);
+  const validPrice = p => DATE.test(p.valid_from) && [p.buy_ct, p.base_eur_month].every(x => typeof x === 'number' && isFinite(x) && x >= 0);
   const validCons = c => typeof c.name === 'string' && c.name.trim() && typeof c.measurement === 'string' && c.measurement && typeof c.field === 'string' && c.field && /^#[0-9a-fA-F]{6}$/.test(c.color || '#f59e0b');
 
   async function api(req, res, url) {
@@ -83,13 +100,22 @@ export function createApp(cfg, { fetchHours = influx.hourly, fetchLast = influx.
     if (p === '/api/logout' && m === 'POST') return send(res, 200, { ok: true }, { 'Set-Cookie': 'sp_session=; Path=/; HttpOnly; Max-Age=0' });
     const admin = isAdmin(req);
     if (p === '/api/me') return send(res, 200, { admin, loginRequired: !cfg.publicView, configured: !!cfg.adminPassword, tokenSet: !!ic.token });
-    if (!admin && !(cfg.publicView && m === 'GET' && (p === '/api/live' || p === '/api/range' || p === '/api/prices' || p === '/api/consumers'))) return send(res, 401, { error: 'Login nötig' });
+    if (!admin && !(cfg.publicView && m === 'GET' && (p === '/api/live' || p === '/api/range' || p === '/api/prices' || p === '/api/consumers' || p === '/api/settings' || p === '/api/records'))) return send(res, 401, { error: 'Login nötig' });
     if (p === '/api/live' && m === 'GET') return send(res, 200, await live());
     if (p === '/api/range' && m === 'GET') {
       const range = url.searchParams.get('range') || 'day';
       const date = url.searchParams.get('date') || localDate(Date.now(), cfg.tz);
       if (!DATE.test(date)) return send(res, 400, { error: 'Datum ungültig' });
       return send(res, 200, await rangeData(range, date));
+    }
+    if (p === '/api/records' && m === 'GET') return send(res, 200, await records());
+    if (p === '/api/settings' && m === 'GET') return send(res, 200, settings());
+    if (p === '/api/settings' && m === 'PUT') {
+      const b = await body(req);
+      const ok = v => typeof v === 'number' && isFinite(v) && v >= 0;
+      if (!ok(b.feed_ct) || !(b.invest_eur === null || ok(b.invest_eur))) return send(res, 400, { error: 'Werte ungültig' });
+      setSetting(db, 'feed_ct', String(b.feed_ct)); setSetting(db, 'invest_eur', b.invest_eur === null ? '' : String(b.invest_eur)); cache.clear();
+      return send(res, 200, settings());
     }
     if (p === '/api/prices' && m === 'GET') return send(res, 200, getPrices(db));
     if (p === '/api/consumers' && m === 'GET') return send(res, 200, getConsumers(db));
@@ -109,11 +135,13 @@ export function createApp(cfg, { fetchHours = influx.hourly, fetchLast = influx.
     return send(res, 404, { error: 'nicht gefunden' });
   }
 
-  async function serveStatic(res, pathname) {
+  async function serveStatic(req, res, pathname) {
     const rel = normalize(pathname === '/' ? '/index.html' : pathname).replace(/^(\.\.[/\\])+/, '');
     try {
       const data = await readFile(join(PUB, rel));
-      res.writeHead(200, { 'Content-Type': MIME[extname(rel)] || 'application/octet-stream', 'Cache-Control': rel === '/sw.js' ? 'no-cache' : 'no-cache' });
+      const etag = '"' + createHash('sha1').update(data).digest('hex').slice(0, 16) + '"';
+      if (req.headers['if-none-match'] === etag) { res.writeHead(304, { ETag: etag, 'Cache-Control': 'no-cache' }); return res.end(); }
+      res.writeHead(200, { 'Content-Type': MIME[extname(rel)] || 'application/octet-stream', 'Cache-Control': 'no-cache', ETag: etag });
       res.end(data);
     } catch { send(res, 404, 'nicht gefunden'); }
   }
@@ -125,7 +153,7 @@ export function createApp(cfg, { fetchHours = influx.hourly, fetchLast = influx.
         if (req.method !== 'GET' && !(req.headers['content-type'] || '').startsWith('application/json') && url.pathname !== '/api/logout') return send(res, 415, { error: 'JSON erwartet' });
         return await api(req, res, url);
       }
-      await serveStatic(res, url.pathname);
+      await serveStatic(req, res, url.pathname);
     } catch (e) { send(res, 500, { error: e.message }); }
   });
   return { server, db };

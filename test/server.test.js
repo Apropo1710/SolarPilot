@@ -26,13 +26,16 @@ test('Login, Preise setzen, Tagesauswertung', async () => {
   const H = { ...J, cookie };
   const bad = await fetch(base + '/api/prices', { method: 'PUT', headers: H, body: '[{"valid_from":"x"}]' });
   assert.equal(bad.status, 400);
-  const ok = await fetch(base + '/api/prices', { method: 'PUT', headers: H, body: JSON.stringify([{ valid_from: '2022-01-01', buy_ct: 40, base_eur_month: 12, feed_ct: 8 }]) });
+  const ok = await fetch(base + '/api/prices', { method: 'PUT', headers: H, body: JSON.stringify([{ valid_from: '2022-01-01', buy_ct: 40, base_eur_month: 12 }]) });
   assert.equal(ok.status, 200);
+  assert.equal((await fetch(base + '/api/settings', { method: 'PUT', headers: H, body: '{"feed_ct":-1,"invest_eur":null}' })).status, 400);
+  assert.equal((await fetch(base + '/api/settings', { method: 'PUT', headers: H, body: '{"feed_ct":8,"invest_eur":15000}' })).status, 200);
   const r = await (await fetch(base + '/api/range?range=day&date=2026-12-12', { headers: H })).json();
   assert.equal(r.gran, 'hour');
   assert.equal(r.buckets.length, 1);
   assert.equal(r.totals.house, 2);
   assert.ok(Math.abs(r.totals.cost.gridCost - 0.4) < 1e-9);
+  assert.ok(Math.abs(r.totals.cost.feedRevenue - 0.04) < 1e-9); // 0,5 kWh * 8 ct
 });
 test('Statische Seite und Pfadschutz', async () => {
   assert.equal((await fetch(base + '/')).status, 200);
@@ -49,4 +52,17 @@ test('Öffentliche Ansicht (Standard): Lesen ohne Login, Schreiben und Schema nu
   assert.equal((await fetch(b + '/api/prices', { method: 'PUT', headers: J, body: '[]' })).status, 401);
   assert.equal((await fetch(b + '/api/schema', { headers: J })).status, 401);
   s2.close();
+});
+
+test('ETag: unveränderte Datei liefert 304', async () => {
+  const r = await fetch(base + '/app.js');
+  const etag = r.headers.get('etag');
+  assert.ok(etag);
+  assert.equal((await fetch(base + '/app.js', { headers: { 'If-None-Match': etag } })).status, 304);
+});
+test('Rekorde-Endpunkt antwortet', async () => {
+  const l = await fetch(base + '/api/login', { method: 'POST', headers: J, body: '{"password":"geheim"}' });
+  const r = await fetch(base + '/api/records', { headers: { cookie: l.headers.get('set-cookie').split(';')[0] } });
+  assert.equal(r.status, 200);
+  assert.ok('day' in await r.json());
 });
