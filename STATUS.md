@@ -64,7 +64,7 @@ Updates holt SolarPilot selbst (Einstellungen → Update), kein Watchtower mehr.
 ## Sammelliste (gebündelt umsetzen, nicht einzeln pushen)
 - GROSS, erst planen/vorlegen: Geräte-Erkennung für alle ioBroker-Hersteller (Datenpunkte mit Rolle value.power / Einheit W, Auswahlfenster mit Haken, nichts automatisch), Power-Datenpunkt per ioBroker-Objektbaum änderbar, ioBroker-/Influx-Adresse in Einstellungen änderbar. ENTSCHIEDEN 12.12.: Bote-Skript im ioBroker (Skript meldet Kandidaten an SolarPilot, holt die Auswahl ab, schreibt gewählte Datenpunkte nach Influx); kein REST-Adapter. Statt ioBroker-IP/Port stellt SolarPilot die Influx-Adresse in den Einstellungen ein. Nutzerwünsche 12.12.
 - Vergleich/Jahrestabelle: laufendes Jahr schon grün markieren, wenn es bei Summen, wo mehr besser ist (Erzeugung, Einspeisung, Einspeisevergütung, Ersparnis, Nutzen gesamt), die bisherigen ganzen Jahre bereits übertrifft. Netzbezug, Netzkosten und Prozentwerte nicht vorzeitig markieren (Wunsch 12.12.).
-- Passwort im Admin änderbar (aktuell nur Umgebungsvariable)
+- NÄCHSTES UPDATE, Wunsch 12.12. (Nutzer genervt vom Neueintippen): Zugangsdaten in den Einstellungen statt im Compose. Ersteinrichtung im Browser beim ersten Start (Admin-Passwort, Influx-Adresse/Org/Bucket/Token), gespeichert in `data/solarpilot.db` (Passwort nur als Hash), später in den Einstellungen änderbar (deckt „Passwort im Admin änderbar“ und „Influx-Adresse änderbar“ ab). Compose dann ohne Geheimnisse und muss nie mehr bearbeitet werden. Umgebungsvariablen gelten weiter, falls gesetzt (Übergang). Hinweis: Backup der DB enthält dann den Token.
 - Zähler-Verbraucher (kWh statt W)
 - Strompreisbremse optional
 - Live per Server-Push statt Abfrage alle 10 s (optional)
