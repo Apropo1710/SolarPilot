@@ -23,6 +23,8 @@ Preisauswertung Amortisation, Jahresvergleiche, Rekorde, Trends.
 ## Sammelliste (Kleinigkeiten, gebündelt umsetzen)
 - Passwort im Admin änderbar (aktuell nur über Umgebungsvariable)
 - Zähler-Verbraucher (kWh statt W)
+- Statische Dateien mit ETag oder Versionsnummer ausliefern, damit Browser nach Updates nicht alte app.js zeigen
+- Abmelden-Button zusätzlich oben neben den Reitern (offen, Nutzer fragen)
 
 ## Behoben nach Gerätetest
 - Energiefluss auf breiten Bildschirmen abgeschnitten, "NaN" bei fehlendem Netzwert.
