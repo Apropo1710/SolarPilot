@@ -4,7 +4,7 @@ Stand: 12.12.2026. Version 0.1 geschrieben. Gerätetest steht aus.
 
 ## Entschieden
 - Node.js ohne Abhängigkeiten (eingebautes SQLite), ein Container, Frontend ohne Build, eigene SVG-Liniendiagramme.
-- Login mit Admin-Passwort aus `ADMIN_PASSWORD`. Ansicht standardmäßig auch nur mit Login, `PUBLIC_VIEW=1` öffnet sie.
+- Login mit Admin-Passwort aus `ADMIN_PASSWORD`. Ansicht öffentlich für alle im Netz (Wunsch des Nutzers), Einstellungen nur mit Admin-Login. `PUBLIC_VIEW=0` verlangt Login auch für die Ansicht.
 - Preise: beliebig viele Zeiträume "gültig ab" (Bezug, Grundpreis, Einspeisung), jede Stunde mit dem damals gültigen Preis.
 - Verbraucher frei anlegbar (Measurement, Feld, Farbe, Leistung in W). "Rest vom Haus" automatisch.
 - Netzanteil je Stunde = Bezug / Hausverbrauch, anteilig auf Verbraucher verteilt.

@@ -175,7 +175,7 @@ const views = { '': viewHome, verbraucher: viewConsumers, preise: viewAdmin };
 async function route() {
   clearTimers(); main.onclick = null; tip.style.display = 'none';
   const h = location.hash.slice(1);
-  $('#nav').innerHTML = [['', 'Übersicht'], ['verbraucher', 'Verbraucher'], ['preise', 'Preise']].map(([k, v]) => `<a href="#${k}" class="${h === k ? 'on' : ''}">${v}</a>`).join('');
+  $('#nav').innerHTML = [['', 'Übersicht'], ['verbraucher', 'Verbraucher'], ['preise', 'Einstellungen']].map(([k, v]) => `<a href="#${k}" class="${h === k ? 'on' : ''}">${v}</a>`).join('');
   if (!me.admin && me.loginRequired && h !== 'preise') return viewLogin();
   (views[h] || viewHome)();
 }

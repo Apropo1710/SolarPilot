@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { createApp } from '../src/server.js';
 import { loadConfig } from '../src/config.js';
 
-const cfg = loadConfig({ DATA_DIR: mkdtempSync(join(tmpdir(), 'sp-')), ADMIN_PASSWORD: 'geheim', INFLUX_TOKEN: 'x' });
+const cfg = loadConfig({ DATA_DIR: mkdtempSync(join(tmpdir(), 'sp-')), ADMIN_PASSWORD: 'geheim', INFLUX_TOKEN: 'x', PUBLIC_VIEW: '0' });
 const t = Date.UTC(2026, 11, 12, 10);
 const fakeHours = async (_c, pairs) => pairs.flatMap(p => [{ t, key: `${p.m}/${p.f}`, v: p.f === 'house_power' ? 2000 : p.f === 'grid_import_power' ? 1000 : 500 }]);
 const { server } = createApp(cfg, { fetchHours: fakeHours, fetchLast: async () => [], fetchSchema: async () => ({}) });
@@ -37,4 +37,16 @@ test('Login, Preise setzen, Tagesauswertung', async () => {
 test('Statische Seite und Pfadschutz', async () => {
   assert.equal((await fetch(base + '/')).status, 200);
   assert.equal((await fetch(base + '/..%2Fpackage.json')).status, 404);
+});
+
+test('Öffentliche Ansicht (Standard): Lesen ohne Login, Schreiben und Schema nur mit Login', async () => {
+  const c = loadConfig({ DATA_DIR: mkdtempSync(join(tmpdir(), 'sp-')), ADMIN_PASSWORD: 'x', INFLUX_TOKEN: 'x' });
+  const { server: s2 } = createApp(c, { fetchHours: fakeHours, fetchLast: async () => [], fetchSchema: async () => ({}) });
+  await new Promise(r => s2.listen(0, r));
+  const b = `http://127.0.0.1:${s2.address().port}`;
+  assert.equal((await fetch(b + '/api/range?range=day')).status, 200);
+  assert.equal((await fetch(b + '/api/live')).status, 200);
+  assert.equal((await fetch(b + '/api/prices', { method: 'PUT', headers: J, body: '[]' })).status, 401);
+  assert.equal((await fetch(b + '/api/schema', { headers: J })).status, 401);
+  s2.close();
 });

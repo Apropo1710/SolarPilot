@@ -23,7 +23,7 @@ export function loadConfig(e = env) {
       fields: { ...DEFAULT_FIELDS, ...(e.INFLUX_FIELDS ? JSON.parse(e.INFLUX_FIELDS) : {}) },
     },
     adminPassword: e.ADMIN_PASSWORD || '',
-    publicView: e.PUBLIC_VIEW === '1',
+    publicView: e.PUBLIC_VIEW !== '0',
     sessionSecret: e.SESSION_SECRET || '',
     secureCookie: e.SECURE_COOKIE === '1',
   };

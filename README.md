@@ -17,7 +17,7 @@ Läuft als ein Container auf der Synology NAS, im Browser und als installierbare
 | `INFLUX_ORG`, `INFLUX_BUCKET` | Standard `solectrus` |
 | `INFLUX_MEASUREMENT` | Standard `SENEC` (SOLECTRUS-Standard, unter Preise → „Datenquelle prüfen“ kontrollieren) |
 | `INFLUX_FIELDS` | optional, JSON, überschreibt Feldnamen, z. B. `{"pv":"inverter_power"}` |
-| `PUBLIC_VIEW` | `1`: Ansicht ohne Login, nur Einstellungen mit Login |
+| `PUBLIC_VIEW` | Standard: Ansicht ohne Login. `0`: auch die Ansicht verlangt Login |
 | `SECURE_COOKIE` | `1` hinter HTTPS |
 
 ## Start auf der Synology (Container Manager → Projekt)
