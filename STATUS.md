@@ -53,7 +53,7 @@ Updates holt SolarPilot selbst (Einstellungen → Update), kein Watchtower mehr.
 - Stale Async-Updates: Ansichten prüfen nach jedem `await` den `gen`-Zähler.
 
 ## Offene Fragen
-- Umstellung auf 0.5.0 (Watchtower aus dem Compose nehmen) beim Nutzer erledigt? Erstes echtes Update auf der NAS steht noch aus.
+- Umstellung auf 0.5.0 (Watchtower aus dem Compose nehmen) beim Nutzer erledigt? Erstes echtes Update auf der NAS steht noch aus. Release 0.5.0 von GitHub laden/prüfen/entpacken mit echtem Release getestet (aus der Cloud, nicht von der NAS).
 - Strompreisbremse (Entlastungsbetrag März/April 2023 auf der eprimo-Rechnung) nicht abgebildet, Nutzer entscheidet.
 - Anschaffungskosten der Anlage noch nicht eingetragen (für Amortisation).
 - Shelly-Übernahme per Knopf noch nicht vom Nutzer ausprobiert (Knopf heißt jetzt "Shelly-Steckdosen automatisch hinzufügen").
@@ -63,6 +63,7 @@ Updates holt SolarPilot selbst (Einstellungen → Update), kein Watchtower mehr.
 
 ## Sammelliste (gebündelt umsetzen, nicht einzeln pushen)
 - GROSS, erst planen/vorlegen: Geräte-Erkennung für alle ioBroker-Hersteller (Datenpunkte mit Rolle value.power / Einheit W, Auswahlfenster mit Haken, nichts automatisch), Power-Datenpunkt per ioBroker-Objektbaum änderbar, ioBroker-/Influx-Adresse in Einstellungen änderbar. ENTSCHIEDEN 12.12.: Bote-Skript im ioBroker (Skript meldet Kandidaten an SolarPilot, holt die Auswahl ab, schreibt gewählte Datenpunkte nach Influx); kein REST-Adapter. Statt ioBroker-IP/Port stellt SolarPilot die Influx-Adresse in den Einstellungen ein. Nutzerwünsche 12.12.
+- Vergleich/Jahrestabelle: laufendes Jahr schon grün markieren, wenn es bei Summen, wo mehr besser ist (Erzeugung, Einspeisung, Einspeisevergütung, Ersparnis, Nutzen gesamt), die bisherigen ganzen Jahre bereits übertrifft. Netzbezug, Netzkosten und Prozentwerte nicht vorzeitig markieren (Wunsch 12.12.).
 - Passwort im Admin änderbar (aktuell nur Umgebungsvariable)
 - Zähler-Verbraucher (kWh statt W)
 - Strompreisbremse optional
