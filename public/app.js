@@ -114,7 +114,7 @@ main.addEventListener('click', e => {
   main.querySelectorAll('.lgb').forEach(x => { if (x.dataset.n === n) x.classList.toggle('off', hidden.has(n)); });
   charts.forEach(el => el.isConnected && el._draw());
 });
-const flash = (el, msg) => { el.textContent = msg; clearTimeout(el._t); el._t = setTimeout(() => el.textContent = '', 3000); };
+const flash = (el, msg, ms = 3000) => { el.textContent = msg; clearTimeout(el._t); el._t = setTimeout(() => el.textContent = '', ms); };
 function modeBar(onChange) {
   const el = document.createElement('div'); el.className = 'seg';
   el.innerHTML = `<button data-m="power" class="${state.mode === 'power' ? 'on' : ''}">${state.range === 'day' ? 'Leistung' : 'Energie'}</button><button data-m="cost" class="${state.mode === 'cost' ? 'on' : ''}">Kosten</button>`;
@@ -298,17 +298,19 @@ function yearTable(r) {
     t.benefit = t.saving == null && t.feed == null ? null : (t.saving ?? 0) + (t.feed ?? 0);
     const partialNow = y === cy && mode === 'full';
     const note = partialNow ? `bisher (bis ${MONTHS[now.getMonth()]})` : first > 1 ? `ab ${MONTHS[first - 1]}` : bs.length < win ? 'unvollständig' : '';
-    return { y, t, note, complete: !note && bs.length > 0 };
+    return { y, t, note, complete: !note && bs.length > 0, partialNow };
   });
-  const rows = [['Erzeugung', 'pv', v => num(v, 0) + ' kWh', 'max'], ['Verbrauch', 'house', v => num(v, 0) + ' kWh', null], ['Netzbezug', 'import', v => num(v, 0) + ' kWh', 'min'], ['Einspeisung', 'export', v => num(v, 0) + ' kWh', null],
+  const rows = [['Erzeugung', 'pv', v => num(v, 0) + ' kWh', 'max'], ['Verbrauch', 'house', v => num(v, 0) + ' kWh', null], ['Netzbezug', 'import', v => num(v, 0) + ' kWh', 'min'], ['Einspeisung', 'export', v => num(v, 0) + ' kWh', 'max'],
     ['Autarkie', 'self', v => pct(v), 'max'], ['Eigenverbrauch', 'own', v => pct(v), 'max'], ['Netzkosten', 'grid', eur, 'min'], ['Einspeisevergütung', 'feed', eur, 'max'], ['Ersparnis durch Eigenverbrauch', 'saving', eur, 'max'], ['Nutzen gesamt', 'benefit', eur, 'max']];
   const full = cols.filter(c => c.complete);
   const best = (k, dir) => { const v = full.map(c => c.t[k]).filter(x => x != null); return dir && v.length > 1 ? (dir === 'max' ? Math.max(...v) : Math.min(...v)) : null; };
+  // Laufendes Jahr schon vor Jahresende grün, wenn es bei "mehr ist besser" die besten ganzen Jahre bereits übertrifft.
+  const early = (k, dir, c, v) => c.partialNow && dir === 'max' && v != null && full.length > 0 && v > Math.max(...full.map(x => x.t[k]).filter(x => x != null)) && ['pv', 'export', 'feed', 'saving', 'benefit'].includes(k);
   const label = mode === 'same' ? `Jan bis ${MONTHS[done - 1]}` : 'ganze Jahre';
   el.innerHTML = `<div class="seg"><div class="k" style="margin-right:8px">Jahre im Vergleich</div><button data-y="full" class="${mode === 'full' ? 'on' : ''}">Ganze Jahre</button>${done > 0 ? `<button data-y="same" class="${mode === 'same' ? 'on' : ''}">Gleicher Zeitraum (Jan bis ${MONTHS[done - 1]})</button>` : ''}</div>
     <table><tr><th></th>${cols.map(c => `<th class="n">${c.y}${c.note ? `<br><span class="muted">${c.note}</span>` : ''}</th>`).join('')}</tr>
-    ${rows.map(([n, k, f, dir]) => { const b = best(k, dir); return `<tr><td>${n}</td>${cols.map(c => { const v = c.t[k]; return `<td class="n${b != null && c.complete && v === b ? ' best' : ''}">${v == null ? '–' : f(v)}</td>`; }).join('')}</tr>`; }).join('')}</table>
-    <div class="muted" style="margin-top:6px">Grün = bestes Jahr (${label}), nur unter Jahren mit vollständigem Zeitraum. Kosten mit den damals gültigen Preisen gerechnet, ohne Grundpreis.</div>`;
+    ${rows.map(([n, k, f, dir]) => { const b = best(k, dir); return `<tr><td>${n}</td>${cols.map(c => { const v = c.t[k]; return `<td class="n${(b != null && c.complete && v === b) || early(k, dir, c, v) ? ' best' : ''}">${v == null ? '–' : f(v)}</td>`; }).join('')}</tr>`; }).join('')}</table>
+    <div class="muted" style="margin-top:6px">Grün = bestes Jahr (${label}), nur unter Jahren mit vollständigem Zeitraum. Das laufende Jahr wird bei Erzeugung, Einspeisung, Vergütung, Ersparnis und Nutzen schon grün, sobald es alle ganzen Vorjahre übertrifft. Kosten mit den damals gültigen Preisen gerechnet, ohne Grundpreis.</div>`;
   el.querySelector('.seg').onclick = e => { const b = e.target.closest('button'); if (b) { ymode = b.dataset.y; yearTable(r); } };
 }
 function viewCompare() {
@@ -332,7 +334,7 @@ function viewCompare() {
 async function viewAdmin() {
   const g = gen;
   if (!me.admin) return viewLogin();
-  const [prices, cons, st] = await Promise.all([api('/prices'), api('/consumers'), api('/settings')]); if (g !== gen) return;
+  const [prices, cons, st, cn] = await Promise.all([api('/prices'), api('/consumers'), api('/settings'), api('/connection')]); if (g !== gen) return;
   main.innerHTML = `<div class="card tbl"><div class="k">Preis-Zeiträume</div><p class="muted">Jede Stunde wird mit dem Preis gerechnet, der an diesem Tag gültig war. Ein Eintrag gilt, bis ein neuerer beginnt. Preise brutto eintragen (inklusive 19 % USt), so wie sie ein Privatkunde zahlt. Eventuelle Stromsteuer zum Arbeitspreis dazurechnen.</p>
     <table id="pt"><tr><th>Gültig ab</th><th>Bezug ct/kWh</th><th>Grundpreis €/Monat</th><th></th></tr></table>
     <p><label class="muted"><input type="checkbox" id="net" style="width:auto;min-width:0"> Die eingegebenen Werte sind netto (19 % USt wird beim Speichern aufgeschlagen)</label></p>
@@ -342,6 +344,12 @@ async function viewAdmin() {
     <div class="card tbl"><div class="k">Verbraucher</div><p class="muted">Shelly-Steckdosen: <b>„Shelly-Steckdosen automatisch hinzufügen“</b> drücken. Alle neuen Steckdosen erscheinen dann in der Liste. Namen und Farben bei Bedarf anpassen, danach <b>„Speichern“</b>. Ohne Speichern wird nichts übernommen. „Rest vom Haus“ wird automatisch berechnet.</p>
     <table id="ct"><tr><th>Name</th><th>Measurement</th><th>Feld</th><th>Farbe</th><th></th></tr></table>
     <p class="row"><button class="btn g" id="addC">+ Verbraucher von Hand</button><button class="btn g" id="disc">Shelly-Steckdosen automatisch hinzufügen</button><button class="btn" id="saveC">Speichern</button><span id="mC" class="muted"></span></p></div>
+    <div class="card tbl"><div class="k">Zugang und Datenquelle</div><p class="muted">Hier stehen die Zugangsdaten zur InfluxDB. Sie werden in SolarPilot gespeichert (nicht mehr im Compose-Projekt). Den Token zeigt SolarPilot nie an; Feld leer lassen = bisherigen Token behalten. Adresse nur ändern, wenn sich die InfluxDB selbst geändert hat (gleiche Daten).</p>
+    <table><tr><td>InfluxDB-Adresse</td><td><input id="cUrl" value="${esc(cn.url)}" autocapitalize="off"></td></tr><tr><td>Organisation</td><td><input id="cOrg" value="${esc(cn.org)}" autocapitalize="off"></td></tr><tr><td>Bucket</td><td><input id="cBkt" value="${esc(cn.bucket)}" autocapitalize="off"></td></tr><tr><td>Token</td><td><input id="cTok" type="password" autocomplete="off" placeholder="${cn.tokenSet ? 'gespeichert, leer lassen zum Behalten' : 'noch kein Token'}"></td></tr></table>
+    <p class="row"><button class="btn" id="saveN">Speichern und testen</button><span id="mN" class="muted"></span></p>
+    <div class="k" style="margin-top:14px">Passwort ändern</div>
+    <table><tr><td>Aktuelles Passwort</td><td><input id="pOld" type="password" autocomplete="current-password"></td></tr><tr><td>Neues Passwort (mind. 6 Zeichen)</td><td><input id="pNew" type="password" autocomplete="new-password"></td></tr></table>
+    <p class="row"><button class="btn" id="savePw">Passwort ändern</button><span id="mW" class="muted"></span></p></div>
     <div class="card" id="upd"><div class="k">Update</div><p class="muted">Lade …</p></div>
     <div class="card"><div class="k">Datenquelle prüfen</div><p class="muted">Nur zur Fehlersuche: zeigt, welche Messreihen in der InfluxDB liegen. Für die Steckdosen nicht nötig.</p><button class="btn g" id="chk">Prüfen</button><pre id="sch" class="muted" style="white-space:pre-wrap"></pre></div>`;
   updateCard(g);
@@ -379,6 +387,13 @@ async function viewAdmin() {
       flash($('#mC'), fresh.length ? `${fresh.length} neue Steckdose(n) hinzugefügt, bitte prüfen und speichern` : `Nichts Neues gefunden (${found.length} Steckdosen in der Datenquelle, alle schon angelegt)`);
     } catch (x) { flash($('#mC'), x.message); }
     if (id === 'saveC') try { const trs = [...$('#ct').querySelectorAll('tr')].slice(1); await api('/consumers', { method: 'PUT', body: trs.map(tr => { const [n, m, f, c] = [...tr.querySelectorAll('input')].map(i => i.value); return { id: tr.dataset.id ? +tr.dataset.id : undefined, name: n, measurement: m, field: f, color: c }; }) }); flash($('#mC'), 'Gespeichert'); } catch (x) { flash($('#mC'), x.message); }
+    if (id === 'saveN') try {
+      const c = await api('/connection', { method: 'PUT', body: { url: $('#cUrl').value, org: $('#cOrg').value, bucket: $('#cBkt').value, token: $('#cTok').value } });
+      $('#cTok').value = ''; $('#cTok').placeholder = c.tokenSet ? 'gespeichert, leer lassen zum Behalten' : 'noch kein Token';
+      $('#mN').textContent = 'Gespeichert, teste Verbindung …';
+      try { const sc = await api('/schema'), n = Object.values(sc.found).reduce((a, f) => a + f.length, 0); flash($('#mN'), `Gespeichert. Verbindung klappt (${n} Messreihen gefunden).`, 10000); } catch (x) { flash($('#mN'), 'Gespeichert, aber die Verbindung klappt nicht: ' + x.message, 10000); }
+    } catch (x) { flash($('#mN'), x.message); }
+    if (id === 'savePw') try { await api('/password', { method: 'PUT', body: { current: $('#pOld').value, password: $('#pNew').value } }); $('#pOld').value = $('#pNew').value = ''; flash($('#mW'), 'Passwort geändert'); } catch (x) { flash($('#mW'), x.message); }
     if (id === 'updNow') return updateNow(g);
     if (id === 'chk') { $('#sch').textContent = 'Prüfe …'; try { const s = await api('/schema'); $('#sch').textContent = 'Erwartet: ' + s.expected.join(', ') + '\n\nGefunden:\n' + Object.entries(s.found).map(([m, f]) => m + ': ' + f.join(', ')).join('\n'); } catch (x) { $('#sch').textContent = x.message; } }
   };
@@ -417,8 +432,22 @@ async function updateNow(g) {
   } catch (x) { if ($('#mU')) { flash($('#mU'), x.message); $('#updNow').disabled = false; } }
 }
 
+function viewSetup() {
+  main.innerHTML = `<form class="login card"><div class="k">Ersteinrichtung</div><p class="muted">Willkommen bei SolarPilot. Bitte einmalig ein Passwort für den Einstellungsbereich wählen und die Zugangsdaten der InfluxDB eintragen. Beides wird in SolarPilot gespeichert und später in den Einstellungen änderbar.</p>
+    <label class="muted">Passwort (mind. 6 Zeichen)</label><input type="password" name="password" autocomplete="new-password">
+    <label class="muted">InfluxDB-Adresse</label><input name="url" value="http://192.168.178.27:8086" autocapitalize="off">
+    <label class="muted">Organisation</label><input name="org" value="solectrus" autocapitalize="off">
+    <label class="muted">Bucket</label><input name="bucket" value="solectrus" autocapitalize="off">
+    <label class="muted">Token</label><input type="password" name="token" autocomplete="off">
+    <button class="btn">Einrichten</button><div id="e" class="err" style="display:none"></div></form>`;
+  main.querySelector('form').onsubmit = async e => {
+    e.preventDefault(); const f = e.target;
+    try { await api('/setup', { method: 'POST', body: { password: f.password.value, url: f.url.value, org: f.org.value, bucket: f.bucket.value, token: f.token.value } }); me = await api('/me'); location.hash = 'preise'; route(); } catch (x) { const el = $('#e'); el.style.display = 'block'; el.textContent = x.message; }
+  };
+}
 function viewLogin() {
-  main.innerHTML = `<form class="login card"><div class="k">Anmelden</div><input type="password" name="password" placeholder="Passwort" autocomplete="current-password" autofocus><button class="btn">Anmelden</button><div id="e" class="err" style="display:none"></div>${me.configured === false ? '<div class="warn">Auf dem Server ist kein ADMIN_PASSWORD gesetzt.</div>' : ''}</form>`;
+  if (me.setupNeeded) return viewSetup();
+  main.innerHTML = `<form class="login card"><div class="k">Anmelden</div><input type="password" name="password" placeholder="Passwort" autocomplete="current-password" autofocus><button class="btn">Anmelden</button><div id="e" class="err" style="display:none"></div></form>`;
   main.querySelector('form').onsubmit = async e => {
     e.preventDefault();
     try { await api('/login', { method: 'POST', body: { password: e.target.password.value } }); me = await api('/me'); route(); } catch (x) { const el = $('#e'); el.style.display = 'block'; el.textContent = x.message; }
@@ -431,6 +460,7 @@ async function route() {
   clearTimers(); charts = []; gen++; main.onclick = null; main.onchange = null; tip.style.display = 'none';
   const h = location.hash.slice(1);
   $('#nav').innerHTML = [['', 'Übersicht'], ['verbraucher', 'Verbraucher'], ['finanzen', 'Finanzen'], ['vergleich', 'Vergleich'], ['preise', 'Einstellungen']].map(([k, v]) => `<a href="#${k}" class="${h === k ? 'on' : ''}">${v}</a>`).join('') + (me.admin ? '<a href="#" id="lo">Abmelden</a>' : '');
+  if (me.setupNeeded) return viewSetup();
   if (!me.admin && me.loginRequired && h !== 'preise') return viewLogin();
   (views[h] || viewHome)();
 }

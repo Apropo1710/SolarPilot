@@ -1,9 +1,15 @@
-import { createHmac, timingSafeEqual, createHash, randomBytes } from 'node:crypto';
+import { createHmac, timingSafeEqual, createHash, randomBytes, scryptSync } from 'node:crypto';
 
-const sha = s => createHash('sha256').update(s).digest();
-export function checkPassword(given, expected) {
-  if (!expected) return false;
-  return timingSafeEqual(sha(String(given)), sha(expected));
+// Passwort wird nur als Hash gespeichert: "scrypt$<salt>$<hash>" (Hex).
+export function hashPassword(pw) {
+  const salt = randomBytes(16);
+  return 'scrypt$' + salt.toString('hex') + '$' + scryptSync(String(pw), salt, 32).toString('hex');
+}
+export function verifyHash(pw, stored) {
+  const [kind, salt, hash] = String(stored || '').split('$');
+  if (kind !== 'scrypt' || !salt || !hash) return false;
+  const got = scryptSync(String(pw), Buffer.from(salt, 'hex'), 32), want = Buffer.from(hash, 'hex');
+  return got.length === want.length && timingSafeEqual(got, want);
 }
 export function makeSession(secret, days = 30, now = Date.now()) {
   const exp = String(now + days * 864e5);

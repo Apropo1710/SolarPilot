@@ -1,4 +1,5 @@
-// Konfiguration nur aus Umgebungsvariablen. Nie Tokens ins Repo.
+// Grundkonfiguration aus Umgebungsvariablen. Zugangsdaten (Passwort, InfluxDB) liegen seit 0.6 in der Datenbank (data/solarpilot.db);
+// gesetzte Umgebungsvariablen werden beim Start dorthin übernommen. Nie Tokens ins Repo.
 const env = process.env;
 // Messreihen als "Measurement.Feld", wie sie in der InfluxDB liegen (per Datenquelle prüfen kontrolliert).
 const DEFAULT_SERIES = {
@@ -24,6 +25,9 @@ export function loadConfig(e = env) {
       series: Object.fromEntries(Object.entries({ ...DEFAULT_SERIES, ...(e.INFLUX_SERIES ? JSON.parse(e.INFLUX_SERIES) : {}) }).map(([k, v]) => [k, split(v)])),
     },
     adminPassword: e.ADMIN_PASSWORD || '',
+    adminPasswordReset: e.ADMIN_PASSWORD_RESET || '',
+    // Nur was wirklich als Umgebungsvariable gesetzt ist; wird beim ersten Start in die Datenbank übernommen.
+    envInflux: Object.fromEntries([['url', e.INFLUX_URL], ['org', e.INFLUX_ORG], ['bucket', e.INFLUX_BUCKET], ['token', e.INFLUX_TOKEN]].filter(([, v]) => v)),
     publicView: e.PUBLIC_VIEW !== '0',
     sessionSecret: e.SESSION_SECRET || '',
     secureCookie: e.SECURE_COOKIE === '1',

@@ -75,3 +75,76 @@ test('Steckdosen-Erkennung nur für Admin', async () => {
   const r = await (await fetch(base + '/api/discover', { headers: { cookie: l.headers.get('set-cookie').split(';')[0] } })).json();
   assert.equal(r[0].measurement, 'shelly_x');
 });
+
+const mk = (env, opts = {}) => {
+  const dir = opts.dir || mkdtempSync(join(tmpdir(), 'sp-'));
+  const c = loadConfig({ DATA_DIR: dir, ...env });
+  const a = createApp(c, { fetchHours: fakeHours, fetchLast: async () => [], fetchSchema: async () => ({ m: ['f'] }), fetchPlugs: async () => [] });
+  return new Promise(r => a.server.listen(0, () => r({ ...a, dir, c, b: `http://127.0.0.1:${a.server.address().port}` })));
+};
+const post = (b, path, body, headers = {}, method = 'POST') => fetch(b + path, { method, headers: { ...J, ...headers }, body: JSON.stringify(body) });
+
+test('Ersteinrichtung im Browser: ohne Passwort/Token, einmalig, danach Login', async () => {
+  const a = await mk({});
+  const me = await (await fetch(a.b + '/api/me')).json();
+  assert.equal(me.setupNeeded, true);
+  assert.equal((await post(a.b, '/api/login', { password: '' })).status, 401);
+  assert.equal((await post(a.b, '/api/setup', { password: 'kurz', url: 'http://x:8086', org: 'o', bucket: 'b', token: 't' })).status, 400);
+  assert.equal((await post(a.b, '/api/setup', { password: 'langgenug', url: 'x', org: 'o', bucket: 'b', token: 't' })).status, 400);
+  assert.equal((await post(a.b, '/api/setup', { password: 'langgenug', url: 'http://x:8086', org: 'o', bucket: 'b', token: '' })).status, 400);
+  const ok = await post(a.b, '/api/setup', { password: 'langgenug', url: 'http://influx:8086/', org: 'o', bucket: 'b', token: 'tok' });
+  assert.equal(ok.status, 200);
+  const H = { cookie: ok.headers.get('set-cookie').split(';')[0] };
+  assert.equal((await post(a.b, '/api/setup', { password: 'andere123', url: 'http://x:1', org: 'o', bucket: 'b', token: 't' })).status, 403);
+  const cn = await (await fetch(a.b + '/api/connection', { headers: H })).json();
+  assert.deepEqual(cn, { url: 'http://influx:8086', org: 'o', bucket: 'b', tokenSet: true });
+  assert.equal(a.c.influx.token, 'tok');
+  assert.equal((await post(a.b, '/api/login', { password: 'langgenug' })).status, 200);
+  assert.equal((await fetch(a.b + '/api/connection')).status, 401);
+  assert.equal((await (await fetch(a.b + '/api/me')).json()).setupNeeded, false);
+  a.server.close();
+});
+
+test('Übergang: Umgebungsvariablen werden übernommen, Passwort nur als Hash, Neustart ohne Variablen klappt', async () => {
+  const a = await mk({ ADMIN_PASSWORD: 'altes-pw', INFLUX_TOKEN: 'geheim-token', INFLUX_ORG: 'meineorg' });
+  assert.equal((await post(a.b, '/api/login', { password: 'altes-pw' })).status, 200);
+  const stored = Object.fromEntries(a.db.prepare('SELECT key,value FROM settings').all().map(r => [r.key, r.value]));
+  assert.ok(stored.admin_hash.startsWith('scrypt$') && !stored.admin_hash.includes('altes-pw'));
+  assert.equal(stored.influx_token, 'geheim-token');
+  assert.equal(stored.influx_org, 'meineorg');
+  a.server.close(); a.db.close();
+  const b = await mk({}, { dir: a.dir }); // Compose ohne Geheimnisse
+  assert.equal((await post(b.b, '/api/login', { password: 'altes-pw' })).status, 200);
+  assert.equal(b.c.influx.token, 'geheim-token');
+  assert.equal(b.c.influx.org, 'meineorg');
+  assert.equal((await (await fetch(b.b + '/api/me')).json()).setupNeeded, false);
+  b.server.close(); b.db.close();
+  const c = await mk({ ADMIN_PASSWORD_RESET: 'notfall-pw' }, { dir: a.dir });
+  assert.equal((await post(c.b, '/api/login', { password: 'notfall-pw' })).status, 200);
+  c.server.close();
+});
+
+test('Passwort und Verbindung in den Einstellungen ändern, Token wird nie ausgegeben', async () => {
+  const a = await mk({ ADMIN_PASSWORD: 'eins-zwei', INFLUX_TOKEN: 'tok1' });
+  const l = await post(a.b, '/api/login', { password: 'eins-zwei' });
+  const H = { cookie: l.headers.get('set-cookie').split(';')[0] };
+  const put = (path, body) => post(a.b, path, body, H, 'PUT');
+  assert.equal((await put('/api/connection', { url: 'ftp://x', org: 'o', bucket: 'b' })).status, 400);
+  const r = await put('/api/connection', { url: 'http://neu:8086', org: 'o2', bucket: 'b2', token: '' });
+  const txt = JSON.stringify(await r.json());
+  assert.ok(!txt.includes('tok1'));
+  assert.equal(a.c.influx.url, 'http://neu:8086');
+  assert.equal(a.c.influx.token, 'tok1'); // leer = behalten
+  await put('/api/connection', { url: 'http://neu:8086', org: 'o2', bucket: 'b2', token: 'tok2' });
+  assert.equal(a.c.influx.token, 'tok2');
+  assert.equal((await put('/api/password', { current: 'falsch', password: 'neues-pw1' })).status, 401);
+  assert.equal((await put('/api/password', { current: 'eins-zwei', password: 'kurz' })).status, 400);
+  const ch = await put('/api/password', { current: 'eins-zwei', password: 'neues-pw1' });
+  assert.equal(ch.status, 200);
+  const H2 = { cookie: ch.headers.get('set-cookie').split(';')[0] };
+  assert.equal((await fetch(a.b + '/api/connection', { headers: H })).status, 401); // alte Sitzung ungültig
+  assert.equal((await fetch(a.b + '/api/connection', { headers: H2 })).status, 200);
+  assert.equal((await post(a.b, '/api/login', { password: 'eins-zwei' })).status, 401);
+  assert.equal((await post(a.b, '/api/login', { password: 'neues-pw1' })).status, 200);
+  a.server.close();
+});

@@ -5,7 +5,7 @@ import { join, extname, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadConfig } from './config.js';
 import { openDb, getPrices, setPrices, getConsumers, setConsumers, getSetting, setSetting } from './db.js';
-import { checkPassword, makeSession, verifySession, newSecret, makeLimiter } from './auth.js';
+import { hashPassword, verifyHash, makeSession, verifySession, newSecret, makeLimiter } from './auth.js';
 import * as influx from './influx.js';
 import { rangeFor, localDate, makeBuilder, rollupMonths, dayStart, HISTORY_FROM } from './calc.js';
 import { createStore } from './store.js';
@@ -38,6 +38,27 @@ export function createApp(cfg, { fetchHours = influx.hourly, fetchLast = influx.
   const limiter = makeLimiter();
   const cache = new Map(), inflight = new Map();
   const ic = cfg.influx;
+  // Zugangsdaten: Datenbank ist maßgeblich. Gesetzte Umgebungsvariablen (alte Installation) werden einmalig übernommen,
+  // damit beim Update nichts neu eingetragen werden muss. ADMIN_PASSWORD_RESET setzt das Passwort neu (Notfall, danach entfernen).
+  if (cfg.adminPasswordReset) setSetting(db, 'admin_hash', hashPassword(cfg.adminPasswordReset));
+  else if (!getSetting(db, 'admin_hash') && cfg.adminPassword) setSetting(db, 'admin_hash', hashPassword(cfg.adminPassword));
+  for (const [k, v] of Object.entries(cfg.envInflux || {})) if (getSetting(db, 'influx_' + k) == null) setSetting(db, 'influx_' + k, v);
+  const defaults = { url: ic.url, org: ic.org, bucket: ic.bucket, token: ic.token };
+  const applyConn = () => { for (const k of Object.keys(defaults)) ic[k] = getSetting(db, 'influx_' + k) ?? defaults[k]; };
+  applyConn();
+  const hasPassword = () => !!getSetting(db, 'admin_hash');
+  const cookieFor = () => `sp_session=${makeSession(secret)}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${30 * 86400}${cfg.secureCookie ? '; Secure' : ''}`;
+  const connInfo = () => ({ url: ic.url, org: ic.org, bucket: ic.bucket, tokenSet: !!ic.token });
+  // Prüft und speichert die Verbindungsangaben; leerer Token = bisherigen behalten.
+  function saveConn(b) {
+    const url = String(b.url ?? '').trim().replace(/\/$/, ''), org = String(b.org ?? '').trim(), bucket = String(b.bucket ?? '').trim(), token = String(b.token ?? '').trim();
+    if (!/^https?:\/\/[^\s/]+/.test(url)) return 'Adresse muss mit http:// oder https:// beginnen';
+    if (!org || !bucket) return 'Organisation und Bucket dürfen nicht leer sein';
+    setSetting(db, 'influx_url', url); setSetting(db, 'influx_org', org); setSetting(db, 'influx_bucket', bucket);
+    if (token) setSetting(db, 'influx_token', token);
+    applyConn(); cache.clear();
+    return null;
+  }
   const stdPairs = () => Object.entries(ic.series).map(([k, x]) => ({ k, m: x.m, f: x.f }));
 
   const send = (res, code, body, headers = {}) => {
@@ -134,13 +155,23 @@ export function createApp(cfg, { fetchHours = influx.hourly, fetchLast = influx.
       const ip = req.socket.remoteAddress;
       if (limiter.blocked(ip)) return send(res, 429, { error: 'Zu viele Versuche, bitte später erneut.' });
       const b = await body(req);
-      if (!checkPassword(b.password ?? '', cfg.adminPassword)) { limiter.fail(ip); return send(res, 401, { error: 'Passwort falsch' }); }
+      if (!verifyHash(b.password ?? '', getSetting(db, 'admin_hash'))) { limiter.fail(ip); return send(res, 401, { error: 'Passwort falsch' }); }
       limiter.reset(ip);
-      return send(res, 200, { ok: true }, { 'Set-Cookie': `sp_session=${makeSession(secret)}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${30 * 86400}${cfg.secureCookie ? '; Secure' : ''}` });
+      return send(res, 200, { ok: true }, { 'Set-Cookie': cookieFor() });
+    }
+    // Ersteinrichtung im Browser: nur solange noch kein Passwort gesetzt ist.
+    if (p === '/api/setup' && m === 'POST') {
+      if (hasPassword()) return send(res, 403, { error: 'Schon eingerichtet' });
+      const b = await body(req);
+      if (typeof b.password !== 'string' || b.password.length < 6) return send(res, 400, { error: 'Das Passwort braucht mindestens 6 Zeichen' });
+      if (!String(b.token ?? '').trim() && !ic.token) return send(res, 400, { error: 'Bitte den InfluxDB-Token eintragen' });
+      const err = saveConn(b); if (err) return send(res, 400, { error: err });
+      setSetting(db, 'admin_hash', hashPassword(b.password));
+      return send(res, 200, { ok: true }, { 'Set-Cookie': cookieFor() });
     }
     if (p === '/api/logout' && m === 'POST') return send(res, 200, { ok: true }, { 'Set-Cookie': 'sp_session=; Path=/; HttpOnly; Max-Age=0' });
     const admin = isAdmin(req);
-    if (p === '/api/me') return send(res, 200, { admin, loginRequired: !cfg.publicView, configured: !!cfg.adminPassword, tokenSet: !!ic.token, version: VERSION });
+    if (p === '/api/me') return send(res, 200, { admin, loginRequired: !cfg.publicView, configured: hasPassword(), setupNeeded: !hasPassword(), tokenSet: !!ic.token, version: VERSION });
     if (!admin && !(cfg.publicView && m === 'GET' && (p === '/api/live' || p === '/api/range' || p === '/api/prices' || p === '/api/consumers' || p === '/api/settings' || p === '/api/records'))) return send(res, 401, { error: 'Login nötig' });
     if (p === '/api/live' && m === 'GET') return send(res, 200, await live());
     if (p === '/api/range' && m === 'GET') {
@@ -162,6 +193,7 @@ export function createApp(cfg, { fetchHours = influx.hourly, fetchLast = influx.
         return send(res, 200, await updater(b.action, { auto: b.auto }));
       }
     }
+    if (p === '/api/connection' && m === 'GET') return send(res, 200, connInfo());
     if (p === '/api/records' && m === 'GET') return send(res, 200, await records());
     if (p === '/api/settings' && m === 'GET') return send(res, 200, settings());
     if (p === '/api/settings' && m === 'PUT') {
@@ -183,6 +215,20 @@ export function createApp(cfg, { fetchHours = influx.hourly, fetchLast = influx.
         const list = await body(req);
         if (!Array.isArray(list) || !list.every(validCons)) return send(res, 400, { error: 'Verbraucher ungültig' });
         setConsumers(db, list.map(c => ({ ...c, color: c.color || '#f59e0b' }))); refreshSeries(); cache.clear(); warm(); return send(res, 200, getConsumers(db));
+      }
+      if (p === '/api/connection') {
+        const err = saveConn(await body(req)); if (err) return send(res, 400, { error: err });
+        return send(res, 200, connInfo());
+      }
+      if (p === '/api/password') {
+        const b = await body(req), ip = req.socket.remoteAddress;
+        if (limiter.blocked(ip)) return send(res, 429, { error: 'Zu viele Versuche, bitte später erneut.' });
+        if (!verifyHash(b.current ?? '', getSetting(db, 'admin_hash'))) { limiter.fail(ip); return send(res, 401, { error: 'Aktuelles Passwort falsch' }); }
+        if (typeof b.password !== 'string' || b.password.length < 6) return send(res, 400, { error: 'Das neue Passwort braucht mindestens 6 Zeichen' });
+        setSetting(db, 'admin_hash', hashPassword(b.password));
+        // Neuer Sitzungsschlüssel: alle anderen angemeldeten Geräte müssen sich neu anmelden (außer bei fest gesetztem SESSION_SECRET).
+        if (!cfg.sessionSecret) { secret = newSecret(); setSetting(db, 'session_secret', secret); }
+        return send(res, 200, { ok: true }, { 'Set-Cookie': cookieFor() });
       }
       if (p === '/api/schema') return send(res, 200, { expected: Object.values(ic.series).map(x => `${x.m}.${x.f}`), found: await fetchSchema(ic) });
     }
@@ -215,9 +261,9 @@ export function createApp(cfg, { fetchHours = influx.hourly, fetchLast = influx.
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const cfg = loadConfig();
-  if (!cfg.adminPassword) console.warn('ADMIN_PASSWORD fehlt: Login nicht möglich.');
-  if (!cfg.influx.token) console.warn('INFLUX_TOKEN fehlt: keine Daten.');
   const { server, db, store, refreshSeries } = createApp(cfg);
+  if (!getSetting(db, 'admin_hash')) console.warn('Noch nicht eingerichtet: bitte SolarPilot im Browser öffnen und die Ersteinrichtung ausfüllen.');
+  else if (!cfg.influx.token) console.warn('InfluxDB-Token fehlt: keine Daten (Einstellungen → Zugang und Datenquelle).');
   db.exec("UPDATE consumers SET measurement='custom_01', field='power' WHERE measurement='SENEC' AND field='custom_power_01'");
   db.exec("UPDATE consumers SET measurement='custom_02', field='power' WHERE measurement='SENEC' AND field='custom_power_02'");
   if (!getConsumers(db).length) setConsumers(db, [
