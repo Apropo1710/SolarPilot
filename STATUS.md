@@ -100,7 +100,7 @@ Updates holt SolarPilot selbst (Einstellungen → Update), kein Watchtower mehr.
 - Verbraucher: Aufklappauswahl „Sortieren nach“ (Verbrauch absteigend = Standard, Name, Anteil, Netzkosten), Wahl in `localStorage` `spSort`. „Rest vom Haus“ und „Haus gesamt“ immer unten. Nur Anzeige, kein Datenladen geändert (kein Lasttest nötig).
 
 ## Sammelliste (gebündelt umsetzen, nicht einzeln pushen)
-- Zähler-Verbraucher (kWh statt W)
+- (leer)
 
 ## Regeln des Nutzers
 SOLECTRUS (Name, Vergleiche, Links, „Ersatz für“) wird im Repo, in Release-Texten und in der Oberfläche nicht mehr erwähnt (Wunsch vom 12.12.). Neutral formulieren, nichts Abwertendes. Ausnahme: Org/Bucket/Messreihen des Nutzers dürfen in seinen gespeicherten Einstellungen so heißen, aber nie als Standardwert oder Beispiel im Repo. Die alte Git-Historie enthält den Namen noch (Umschreiben nur auf ausdrückliches Ja).
