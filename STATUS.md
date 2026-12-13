@@ -65,6 +65,8 @@ Je Größe ein eigenes Measurement, Leistung in Watt: `inverter.power`, `house.p
 ## InfluxDB auf der NAS (seit 13.12.)
 Eigenes Compose-Projekt `influxdb` (`/volume1/docker/influxdb`, Container `influxdb`, Image `influxdb:2.7-alpine`, Port 8086, `mem_limit` 768m, Daten in `/volume1/docker/influxdb/data`). Das alte Dashboard samt Redis/Postgres wurde entfernt, die Daten sind dabei unverändert mitgezogen (Org/Bucket/Token gleich). Sicherung der Daten vom Umzug: `/volume1/docker/influxdb-sicherung` (nach einer Woche Betrieb löschen, zusammen mit dem Rest-Ordner des alten Projekts).
 
+Hauptwerte-Schreiber: Der ioBroker-Adapter `solectrus-influxdb` (Name historisch) schreibt Erzeugung, Haus, Netz, Akku aus `senec.0.ENERGY.GUI_*` per Formel in die InfluxDB (Port 8086, Abfrage alle 5 s). **Muss bleiben, nicht deinstallieren** (13.12., Nutzer will ihn bewusst lassen; Ersatz über das Bote-Skript wäre möglich, aber aufwendig und nicht gewünscht).
+
 ## Preise (brutto, vom Nutzer eingetragen nach Rechnungen, Stand der Beratung)
 30.04.2022: 28,72 ct / 7,59 €/Monat (eprimo, inkl. Stromsteuer); 01.07.2022: 24,29 / 7,59; 01.12.2022: 54,03 / 34,45; 01.10.2024: 33,53 / 12,05 (Yello, Stromsteuer vermutlich enthalten). Einspeisevergütung 6,5 ct. Lücke 15.04.2023 bis 30.09.2024 wird mit 54,03 weitergerechnet (Wunsch des Nutzers). Vor 30.04.2022 keine Kosten.
 
