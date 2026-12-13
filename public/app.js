@@ -205,7 +205,7 @@ async function viewHome() {
       $('#tiles').innerHTML = tile('Erzeugung', num(pv, 2), 'kW', 'var(--pv)') + tile('Hausverbrauch', num(house, 2), 'kW', 'var(--house)')
         + tile('Akku', v.soc == null ? '–' : num(v.soc, 0), `% ${bat == null ? '' : bat > 0.02 ? '· lädt ' + num(bat, 2) + ' kW' : bat < -0.02 ? '· entlädt ' + num(-bat, 2) + ' kW' : ''}`, 'var(--bat)')
         + tile('Netz', num(net == null ? null : Math.abs(net), 2), `kW ${net == null ? '' : net > 0.02 ? 'Bezug' : net < -0.02 ? 'Einspeisung' : ''}`, net > 0 ? 'var(--grid)' : 'var(--feed)');
-      $('#flow').innerHTML = flow({ pv, house, bat, net, soc: v.soc }) + (ageSec == null ? '<div class="warn">Keine Live-Werte der letzten 30 Minuten.</div>' : `<div class="muted">Stand vor ${ageSec} s. Aufteilung: Erzeugung zuerst ins Haus, dann in den Akku, der Rest ins Netz.</div>`);
+      flowUpdate($('#flow'), flow({ pv, house, bat, net, soc: v.soc }), (ageSec == null ? '<div class="warn">Keine Live-Werte der letzten 30 Minuten.</div>' : `<div class="muted">Stand vor ${ageSec} s. Aufteilung: Erzeugung zuerst ins Haus, dann in den Akku, der Rest ins Netz.</div>`));
     } catch (e) { $('#tiles').innerHTML = `<div class="err">Live-Werte: ${esc(e.message)}</div>`; }
   };
   liveTick(); timers.push(setInterval(liveTick, 10000));
@@ -243,12 +243,24 @@ function flows({ pv, house, bat, net }) {
   const need = h - pvHouse, batHouse = Math.min(d, need), gridHouse = Math.min(i, need - batHouse);
   return { pvHouse, pvBat, pvGrid, batHouse, gridHouse, gridBat: Math.max(0, Math.min(i - gridHouse, c - pvBat)), batGrid: Math.max(0, Math.min(d - batHouse, e - pvGrid)) };
 }
+// Gleiche Struktur wie vorher: nur Attribute und Texte übernehmen, Elemente bleiben stehen (Animation läuft flüssig weiter). Sonst komplett neu setzen.
+function flowUpdate(box, svg, note) {
+  const cur = box.querySelector('svg'), t = document.createElement('template'); t.innerHTML = svg;
+  const nw = t.content.firstElementChild, a = cur ? [...cur.querySelectorAll('*')] : [], b = [...nw.querySelectorAll('*')];
+  if (!cur || a.length !== b.length || cur.getAttribute('viewBox') !== nw.getAttribute('viewBox')) box.innerHTML = '<div class="fsvg"></div><div class="fnote"></div>', box.firstChild.appendChild(nw);
+  else b.forEach((e, i) => {
+    for (const n of e.getAttributeNames()) if (a[i].getAttribute(n) !== e.getAttribute(n)) a[i].setAttribute(n, e.getAttribute(n));
+    if (e.localName === 'text' && a[i].textContent !== e.textContent) a[i].textContent = e.textContent;
+  });
+  box.querySelector('.fnote').innerHTML = note;
+}
 function flow({ pv, house, bat, net, soc }) {
   const f = flows({ pv, house, bat, net }), on = v => v > 0.02;
   // Handy: größere Kreise und Schrift, Bild enger beschnitten (Knoten liegen zwischen x 42 und 438). PC bleibt wie bisher.
   const big = matchMedia('(max-width:600px)').matches, R = big ? 44 : 38, F = big ? [16, 16, 15] : [15, 14, 11];
   const C = { pv: '#fbbf24', grid: '#f87171', bat: '#34d399' };
-  const line = (d, c, v, dur, lx, ly) => `<path d="${d}" stroke="${c}" ${on(v) ? `stroke-dasharray="2 9"><animate attributeName="stroke-dashoffset" to="-110" dur="${dur}s" repeatCount="indefinite"/>` : 'opacity=".2">'}</path>${on(v) ? `<text x="${lx}" y="${ly}" fill="${c}" font-size="${F[2]}" text-anchor="middle" stroke="none">${num(v, 2)}</text>` : ''}`;
+  // Feste Struktur (Linie + Beschriftung immer vorhanden), damit flowUpdate nur Attribute ändert und die CSS-Animation ungestört weiterläuft.
+  const line = (d, c, v, dur, lx, ly) => `<path d="${d}" stroke="${c}" class="fl${on(v) ? ' on' : ''}" style="--d:${dur}s"/><text x="${lx}" y="${ly}" fill="${c}" font-size="${F[2]}" text-anchor="middle" stroke="none">${on(v) ? num(v, 2) : ''}</text>`;
   const node = (cx, cy, c, name, val) => `<circle cx="${cx}" cy="${cy}" r="${R}" fill="#10172b" stroke="${c}" stroke-width="2"/><text x="${cx}" y="${cy - (big ? 3 : 2)}" fill="#e8ecf8" font-size="${F[0]}" text-anchor="middle">${name}</text><text x="${cx}" y="${cy + (big ? 15 : 14)}" fill="${c}" font-size="${F[1]}" text-anchor="middle">${val}</text>`;
   const k = v => v == null ? '–' : num(Math.abs(v), 2) + ' kW';
   return `<svg viewBox="${big ? '32 0 416 298' : '0 0 480 300'}"><g fill="none" stroke-width="3" stroke-linecap="round">
@@ -272,8 +284,23 @@ function fcCard(i) {
 document.addEventListener('click', e => { const a = e.target.closest('a[data-tab]'); if (a) try { localStorage.setItem('spTab', a.dataset.tab); } catch { /* egal */ } });
 
 function viewConsumers() {
-  main.innerHTML = `<div class="card"><div id="pk"></div><div id="mb"></div><div id="ttl" class="k" style="margin:4px 0"></div><div class="k" id="ct" style="margin:2px 0 6px"></div><div id="ch"></div><div id="lg"></div></div><div class="card tbl" id="tb"></div><div id="msg"></div>`;
+  main.innerHTML = `<div class="card"><div id="pk"></div><div id="mb"></div><div id="ttl" class="k" style="margin:4px 0"></div><div class="k" id="ct" style="margin:2px 0 6px"></div><div id="ch"></div><div id="lg"></div></div><div class="card tbl"><label class="srt muted">Sortieren nach <select id="srt"></select></label><div id="tb"></div></div><div id="msg"></div>`;
+  const SORTS = [['kwh', 'Verbrauch (höchster zuerst)'], ['name', 'Name (A–Z)'], ['share', 'Anteil (höchster zuerst)'], ['cost', 'Netzkosten (höchste zuerst)']];
+  let sort = 'kwh'; try { const x = localStorage.getItem('spSort'); if (SORTS.some(o => o[0] === x)) sort = x; } catch { /* egal */ }
+  $('#srt').innerHTML = SORTS.map(o => `<option value="${o[0]}"${o[0] === sort ? ' selected' : ''}>${o[1]}</option>`).join('');
+  let last = null;
+  const table = r => {
+    const t = r.totals, tc = t.cost?.cons || {};
+    const rows = r.consumers.map(c => ({ c, k: t.cons[c.id], cost: tc[c.id] }));
+    const key = { kwh: x => x.k, share: x => x.k, cost: x => x.cost };
+    rows.sort((a, b) => sort === 'name' ? a.c.name.localeCompare(b.c.name, 'de') : (key[sort](b) ?? -Infinity) - (key[sort](a) ?? -Infinity) || a.c.name.localeCompare(b.c.name, 'de'));
+    const tr = (c, k, cost) => `<tr><td><span class="dot" style="background:${c.color}"></span>${esc(c.name)}</td><td class="n">${num(k)}</td><td class="n">${t.house ? num((k ?? 0) / t.house * 100, 0) + ' %' : '–'}</td><td class="n">${eur(cost)}</td></tr>`;
+    $('#tb').innerHTML = `<table><tr><th>Verbraucher</th><th class="n">kWh</th><th class="n">Anteil</th><th class="n">Netzkosten</th></tr>${rows.map(x => tr(x.c, x.k, x.cost)).join('')}${tr({ name: 'Rest vom Haus', color: '#8b95b3' }, t.rest, tc.rest)}
+      <tr><td><b>Haus gesamt</b></td><td class="n"><b>${num(t.house)}</b></td><td></td><td class="n"><b>${eur(t.cost?.gridCost)}</b></td></tr></table>`;
+  };
+  $('#srt').onchange = e => { sort = e.target.value; try { localStorage.setItem('spSort', sort); } catch { /* egal */ } if (last) table(last); };
   rangeView(r => {
+    last = r;
     $('#ttl').textContent = title(r);
     const cost = state.mode === 'cost', isH = r.gran === 'hour';
     $('#ct').textContent = cost ? 'Netzkosten je Verbraucher in €' : chartTitle(isH, false);
@@ -282,9 +309,7 @@ function viewConsumers() {
     const S = cs.map(c => ({ name: c.name, color: c.color, values: r.buckets.map(b => val(b, c.id)) }));
     if (r.buckets.length) lineChart($('#ch'), { labels: r.buckets.map(b => label(b, r.gran, r.range === 'custom')), series: S, unit: cost ? '€' : isH ? 'kW' : 'kWh' }); else $('#ch').innerHTML = noData;
     $('#lg').innerHTML = legend(S);
-    const t = r.totals, tc = t.cost?.cons || {};
-    $('#tb').innerHTML = `<table><tr><th>Verbraucher</th><th class="n">kWh</th><th class="n">Anteil</th><th class="n">Netzkosten</th></tr>${cs.map(c => { const k = c.id === 'rest' ? t.rest : t.cons[c.id]; return `<tr><td><span class="dot" style="background:${c.color}"></span>${esc(c.name)}</td><td class="n">${num(k)}</td><td class="n">${t.house ? num((k ?? 0) / t.house * 100, 0) + ' %' : '–'}</td><td class="n">${eur(tc[c.id])}</td></tr>`; }).join('')}
-      <tr><td><b>Haus gesamt</b></td><td class="n"><b>${num(t.house)}</b></td><td></td><td class="n"><b>${eur(t.cost?.gridCost)}</b></td></tr></table>`;
+    table(r); const t = r.totals;
     let m = building(r) + '<div class="muted">Netzkosten je Verbraucher: Der Netzanteil jeder Stunde (Bezug geteilt durch Hausverbrauch) wird anteilig verteilt, bewertet mit dem damals gültigen Preis. Grundpreis ist nicht enthalten.</div>';
     if (t.unpricedHours) m += `<div class="warn">Für ${t.unpricedHours} Stunden fehlt ein gültiger Preis, dort sind keine Kosten berechnet.</div>`;
     $('#msg').innerHTML = m;

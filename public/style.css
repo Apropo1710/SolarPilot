@@ -82,3 +82,5 @@ nav a.mm,#mmenu{display:none}
 .fds{display:flex;gap:10px 28px;flex-wrap:wrap;margin:6px 0 2px}.fd .k{margin:0}.fc-l,.fcl{color:var(--pv)}
 .dot.dash{background:none!important;border:2px dashed #fde68a;width:6px;height:6px}
 .hlp p{margin:6px 0}#pl select{width:100%}#aRes{margin-top:6px}#aRes .cand{border:0;border-bottom:1px solid var(--line);border-radius:0;font:inherit;padding:9px 4px}
+@keyframes fd{to{stroke-dashoffset:-110}}.fl{opacity:.2}.fl.on{opacity:1;stroke-dasharray:2 9;animation:fd var(--d) linear infinite}
+.srt{display:flex;align-items:center;gap:10px;margin:0 0 8px}.srt select{width:auto;flex:1;max-width:320px}

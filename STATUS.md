@@ -1,4 +1,4 @@
-# Status SolarPilot (Übergabe, Stand 12.12.2026 abends, Version 0.10.0)
+# Status SolarPilot (Übergabe, Stand 12.12.2026 abends, Version 0.10.1)
 
 Eigene Web-App ohne Abo. Läuft beim Nutzer (Andreas) auf der Synology DS218+ (192.168.178.27:8090), Daten aus der InfluxDB der Anlage. Alles funktioniert nach einem schweren Zwischenfall am 12.12. (siehe Lehren).
 
@@ -95,6 +95,10 @@ Updates holt SolarPilot selbst (Einstellungen → Update), kein Watchtower mehr.
 - Yello: ist die Stromsteuer im Verbrauchspreis enthalten? (Annahme ja)
 - Auf der echten NAS ungemessen: Dauer des einmaligen Aufbaus, Speicherbedarf, Ladezeit. Nach dem Update im Container-Log/Speicheranzeige prüfen.
 - Klimageräte-Kurven auf Plausibilität prüfen lassen.
+
+## Frontend-Feinschliff (seit 0.10.1)
+- Energiefluss: `flowUpdate` übernimmt bei jedem Live-Abruf nur Attribute/Texte in das bestehende SVG (feste Struktur: jede Linie und Beschriftung immer vorhanden). Die gestrichelte Animation ist jetzt CSS (`.fl.on`, `@keyframes fd`) statt SMIL und läuft ohne Neustart weiter. Lokal in Chrome mit Mock-API geprüft (gleiches Element nach 11 s, Animation läuft durch), nicht auf dem Handy.
+- Verbraucher: Aufklappauswahl „Sortieren nach“ (Verbrauch absteigend = Standard, Name, Anteil, Netzkosten), Wahl in `localStorage` `spSort`. „Rest vom Haus“ und „Haus gesamt“ immer unten. Nur Anzeige, kein Datenladen geändert (kein Lasttest nötig).
 
 ## Sammelliste (gebündelt umsetzen, nicht einzeln pushen)
 - Zähler-Verbraucher (kWh statt W)
