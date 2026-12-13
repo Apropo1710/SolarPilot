@@ -23,8 +23,27 @@ export function parseCsv(text) {
   }
   return rows;
 }
+// Fehlt die Organisation in den Einstellungen, wird sie aus der InfluxDB nachgeschlagen (über den Bucket) und nur im Speicher ergänzt.
+// Klappt das nicht (Token darf die Liste nicht lesen), kommt eine klare Meldung statt des rohen Influx-Fehlers.
+async function orgParam(cfg) {
+  if (cfg.org) return `org=${encodeURIComponent(cfg.org)}`;
+  if (!cfg.orgId) {
+    const head = { headers: { Authorization: `Token ${cfg.token}` }, signal: AbortSignal.timeout(15000) };
+    try {
+      const b = await fetch(`${cfg.url}/api/v2/buckets?name=${encodeURIComponent(cfg.bucket)}`, head);
+      if (b.ok) cfg.orgId = (await b.json()).buckets?.[0]?.orgID || '';
+      if (cfg.orgId) {
+        const o = await fetch(`${cfg.url}/api/v2/orgs/${cfg.orgId}`, head);
+        if (o.ok) cfg.org = (await o.json()).name || '';
+      }
+    } catch { /* unten Meldung */ }
+  }
+  if (cfg.org) return `org=${encodeURIComponent(cfg.org)}`;
+  if (cfg.orgId) return `orgID=${cfg.orgId}`;
+  throw new Error('Organisation fehlt: Bitte unter Einstellungen → Datenquelle eintragen.');
+}
 export async function query(cfg, flux) {
-  const r = await fetch(`${cfg.url}/api/v2/query?org=${encodeURIComponent(cfg.org)}`, {
+  const r = await fetch(`${cfg.url}/api/v2/query?${await orgParam(cfg)}`, {
     method: 'POST',
     headers: { Authorization: `Token ${cfg.token}`, 'Content-Type': 'application/vnd.flux', Accept: 'application/csv' },
     body: flux,
@@ -43,7 +62,7 @@ export async function hourly(cfg, pairs, startIso, stopIso, onRow) {
   |> filter(fn: (r) => ${cond(pairs)})
   |> aggregateWindow(every: 1h, fn: mean, createEmpty: false, timeSrc: "_start")
   |> keep(columns: ["_time", "_measurement", "_field", "_value"])`;
-  const r = await fetch(`${cfg.url}/api/v2/query?org=${encodeURIComponent(cfg.org)}`, {
+  const r = await fetch(`${cfg.url}/api/v2/query?${await orgParam(cfg)}`, {
     method: 'POST',
     headers: { Authorization: `Token ${cfg.token}`, 'Content-Type': 'application/vnd.flux', Accept: 'application/csv' },
     body: flux,

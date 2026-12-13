@@ -1,4 +1,4 @@
-# Status SolarPilot (Übergabe, Stand 12.12.2026 abends, Version 0.10.1)
+# Status SolarPilot (Übergabe, Stand 12.12.2026 abends, Version 0.10.2)
 
 Eigene Web-App ohne Abo. Läuft beim Nutzer (Andreas) auf der Synology DS218+ (192.168.178.27:8090), Daten aus der InfluxDB der Anlage. Alles funktioniert nach einem schweren Zwischenfall am 12.12. (siehe Lehren).
 
@@ -98,6 +98,9 @@ Updates holt SolarPilot selbst (Einstellungen → Update), kein Watchtower mehr.
 ## Frontend-Feinschliff (seit 0.10.1)
 - Energiefluss: `flowUpdate` übernimmt bei jedem Live-Abruf nur Attribute/Texte in das bestehende SVG (feste Struktur: jede Linie und Beschriftung immer vorhanden). Die gestrichelte Animation ist jetzt CSS (`.fl.on`, `@keyframes fd`) statt SMIL und läuft ohne Neustart weiter. Lokal in Chrome mit Mock-API geprüft (gleiches Element nach 11 s, Animation läuft durch), nicht auf dem Handy.
 - Verbraucher: Aufklappauswahl „Sortieren nach“ (Verbrauch absteigend = Standard, Name, Anteil, Netzkosten), Wahl in `localStorage` `spSort`. „Rest vom Haus“ und „Haus gesamt“ immer unten. Nur Anzeige, kein Datenladen geändert (kein Lasttest nötig).
+
+## Organisation fehlt (0.10.2)
+- 13.12. abends: Live zeigte „InfluxDB 400 … Please provide either orgID or org“, also war `influx_org` leer/fehlend (Ursache ungeklärt, 0.10.1 änderte nichts an der Verbindung). `influx.js` schlägt eine fehlende Organisation jetzt selbst nach (Bucket → orgID → Name, nur im Speicher, `orgParam`), leere gespeicherte Verbindungswerte zählen als fehlend, sonst klare Meldung. Test `test/org.test.js` mit Fake-InfluxDB. Das Bote-Skript bekommt die Org nach dem Nachschlagen mit.
 
 ## Sammelliste (gebündelt umsetzen, nicht einzeln pushen)
 - (leer)
