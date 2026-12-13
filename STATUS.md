@@ -89,7 +89,6 @@ Updates holt SolarPilot selbst (Einstellungen → Update), kein Watchtower mehr.
 ## Offene Fragen
 - Prognose (0.10.0) läuft auf der NAS: echter Abruf von Forecast.Solar klappt (12.12. 21:00, Handy-Screenshot: heute 3,1 kWh erwartet, 3,0 erzeugt). Anlagendaten sind vorläufig (Neigung 30° geschätzt), Nutzer prüft sie und ändert sie selbst im Reiter Anlage. Energiefluss am Handy größer: vom Nutzer gesehen.
 - Umstellung auf 0.5.0 erledigt (12.12., Watchtower-Container per Aufgabenplaner entfernt, Projekt mit neuem Compose ohne Watchtower läuft laut Nutzer). Erstes echtes Update über den Starter auf der NAS (0.5.0→0.6.0) per Knopf „Jetzt aktualisieren“ lief laut Nutzer (12.12.) in wenigen Sekunden durch. Der automatische Weg (alle 6 h) ist noch nicht beobachtet (Release war nur 7 min alt). Compose auf der NAS läuft seit 12.12. 15:40 ohne Geheimnisse, Login nach Abmelden funktioniert (Nutzer bestätigt). Release 0.5.0 von GitHub laden/prüfen/entpacken mit echtem Release getestet (aus der Cloud, nicht von der NAS).
-- Strompreisbremse (Entlastungsbetrag März/April 2023 auf der eprimo-Rechnung) nicht abgebildet, Nutzer entscheidet.
 - Anschaffungskosten der Anlage noch nicht eingetragen (für Amortisation).
 - 0.7.2 läuft auf der NAS, Bote-Skript im echten ioBroker läuft laut Nutzer (12.12. 17:13, Schreib-Token in den Einstellungen eingetragen). Objektbaum beim Nutzer 7584 Datenpunkte. Noch offen: ob das alte Shelly-Skript gestoppt ist; Geräte anderer Hersteller über „Geräte suchen“ noch nicht ausprobiert.
 - Yello: ist die Stromsteuer im Verbrauchspreis enthalten? (Annahme ja)
@@ -102,8 +101,6 @@ Updates holt SolarPilot selbst (Einstellungen → Update), kein Watchtower mehr.
 
 ## Sammelliste (gebündelt umsetzen, nicht einzeln pushen)
 - Zähler-Verbraucher (kWh statt W)
-- Strompreisbremse optional
-- Live per Server-Push statt Abfrage alle 10 s (optional)
 
 ## Regeln des Nutzers
 SOLECTRUS (Name, Vergleiche, Links, „Ersatz für“) wird im Repo, in Release-Texten und in der Oberfläche nicht mehr erwähnt (Wunsch vom 12.12.). Neutral formulieren, nichts Abwertendes. Ausnahme: Org/Bucket/Messreihen des Nutzers dürfen in seinen gespeicherten Einstellungen so heißen, aber nie als Standardwert oder Beispiel im Repo. Die alte Git-Historie enthält den Namen noch (Umschreiben nur auf ausdrückliches Ja).
