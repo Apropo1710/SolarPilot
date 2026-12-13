@@ -23,27 +23,37 @@ export function parseCsv(text) {
   }
   return rows;
 }
-// Fehlt die Organisation in den Einstellungen, wird sie aus der InfluxDB nachgeschlagen (über den Bucket) und nur im Speicher ergänzt.
-// Klappt das nicht (Token darf die Liste nicht lesen), kommt eine klare Meldung statt des rohen Influx-Fehlers.
-async function orgParam(cfg) {
-  if (cfg.org) return `org=${encodeURIComponent(cfg.org)}`;
-  if (!cfg.orgId) {
+// Fehlen Organisation oder Bucket in den Einstellungen, werden sie aus der InfluxDB nachgeschlagen und nur im Speicher ergänzt
+// (zeigt sich dann in den Einstellungen). Eindeutig ist ein Bucket nur, wenn es genau ein Nutzer-Bucket gibt (ohne System-Buckets mit "_").
+// Höchstens ein Versuch pro Minute. Klappt es nicht (Token darf die Liste nicht lesen), kommt eine klare Meldung.
+export async function ensureConn(cfg) {
+  if (cfg.org && cfg.bucket) return;
+  if (!cfg._tried || Date.now() - cfg._tried > 60e3) {
+    cfg._tried = Date.now();
     const head = { headers: { Authorization: `Token ${cfg.token}` }, signal: AbortSignal.timeout(15000) };
     try {
-      const b = await fetch(`${cfg.url}/api/v2/buckets?name=${encodeURIComponent(cfg.bucket)}`, head);
-      if (b.ok) cfg.orgId = (await b.json()).buckets?.[0]?.orgID || '';
-      if (cfg.orgId) {
-        const o = await fetch(`${cfg.url}/api/v2/orgs/${cfg.orgId}`, head);
-        if (o.ok) cfg.org = (await o.json()).name || '';
+      const b = await fetch(`${cfg.url}/api/v2/buckets?limit=100${cfg.bucket ? '&name=' + encodeURIComponent(cfg.bucket) : ''}`, head);
+      if (b.ok) {
+        const list = ((await b.json()).buckets || []).filter(x => cfg.bucket || !x.name.startsWith('_'));
+        if (list.length === 1 || (!cfg.bucket && list.some(x => x.name === 'solectrus'))) {
+          const x = list.length === 1 ? list[0] : list.find(y => y.name === 'solectrus');
+          if (!cfg.bucket) cfg.bucket = x.name;
+          if (!cfg.org) {
+            const o = await fetch(`${cfg.url}/api/v2/orgs/${x.orgID}`, head);
+            if (o.ok) cfg.org = (await o.json()).name || '';
+            else cfg.orgId = x.orgID;
+          }
+        }
       }
     } catch { /* unten Meldung */ }
   }
-  if (cfg.org) return `org=${encodeURIComponent(cfg.org)}`;
-  if (cfg.orgId) return `orgID=${cfg.orgId}`;
-  throw new Error('Organisation fehlt: Bitte unter Einstellungen → Datenquelle eintragen.');
+  if (!cfg.bucket) throw new Error('Bucket fehlt: Bitte unter Einstellungen → Datenquelle eintragen.');
+  if (!cfg.org && !cfg.orgId) throw new Error('Organisation fehlt: Bitte unter Einstellungen → Datenquelle eintragen.');
 }
+const orgParam = cfg => cfg.org ? `org=${encodeURIComponent(cfg.org)}` : `orgID=${cfg.orgId}`;
 export async function query(cfg, flux) {
-  const r = await fetch(`${cfg.url}/api/v2/query?${await orgParam(cfg)}`, {
+  await ensureConn(cfg);
+  const r = await fetch(`${cfg.url}/api/v2/query?${orgParam(cfg)}`, {
     method: 'POST',
     headers: { Authorization: `Token ${cfg.token}`, 'Content-Type': 'application/vnd.flux', Accept: 'application/csv' },
     body: flux,
@@ -57,12 +67,13 @@ const cond = pairs => pairs.map(p => `(r._measurement == ${q(p.m)} and r._field 
 
 // Stundenmittel je Messreihe, gestreamt: Zeile für Zeile an onRow(t, key, v), ohne die ganze Antwort im Speicher zu halten.
 export async function hourly(cfg, pairs, startIso, stopIso, onRow) {
+  await ensureConn(cfg);
   const flux = `from(bucket: ${q(cfg.bucket)})
   |> range(start: ${startIso}, stop: ${stopIso})
   |> filter(fn: (r) => ${cond(pairs)})
   |> aggregateWindow(every: 1h, fn: mean, createEmpty: false, timeSrc: "_start")
   |> keep(columns: ["_time", "_measurement", "_field", "_value"])`;
-  const r = await fetch(`${cfg.url}/api/v2/query?${await orgParam(cfg)}`, {
+  const r = await fetch(`${cfg.url}/api/v2/query?${orgParam(cfg)}`, {
     method: 'POST',
     headers: { Authorization: `Token ${cfg.token}`, 'Content-Type': 'application/vnd.flux', Accept: 'application/csv' },
     body: flux,
@@ -88,6 +99,7 @@ export async function hourly(cfg, pairs, startIso, stopIso, onRow) {
 }
 // Letzter Wert je Messreihe in den letzten 30 Minuten.
 export async function last(cfg, pairs) {
+  await ensureConn(cfg);
   const flux = `from(bucket: ${q(cfg.bucket)})
   |> range(start: -30m)
   |> filter(fn: (r) => ${cond(pairs)})
@@ -97,6 +109,7 @@ export async function last(cfg, pairs) {
 }
 // Zur Prüfung der Datenquelle: welche Measurements und Felder gibt es?
 export async function schema(cfg) {
+  await ensureConn(cfg);
   const flux = `import "influxdata/influxdb/schema"
 schema.measurements(bucket: ${q(cfg.bucket)})`;
   const ms = (await query(cfg, flux)).map(r => r._value);

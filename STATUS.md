@@ -1,4 +1,4 @@
-# Status SolarPilot (Übergabe, Stand 12.12.2026 abends, Version 0.10.2)
+# Status SolarPilot (Übergabe, Stand 12.12.2026 abends, Version 0.10.3)
 
 Eigene Web-App ohne Abo. Läuft beim Nutzer (Andreas) auf der Synology DS218+ (192.168.178.27:8090), Daten aus der InfluxDB der Anlage. Alles funktioniert nach einem schweren Zwischenfall am 12.12. (siehe Lehren).
 
@@ -99,8 +99,8 @@ Updates holt SolarPilot selbst (Einstellungen → Update), kein Watchtower mehr.
 - Energiefluss: `flowUpdate` übernimmt bei jedem Live-Abruf nur Attribute/Texte in das bestehende SVG (feste Struktur: jede Linie und Beschriftung immer vorhanden). Die gestrichelte Animation ist jetzt CSS (`.fl.on`, `@keyframes fd`) statt SMIL und läuft ohne Neustart weiter. Lokal in Chrome mit Mock-API geprüft (gleiches Element nach 11 s, Animation läuft durch), nicht auf dem Handy.
 - Verbraucher: Aufklappauswahl „Sortieren nach“ (Verbrauch absteigend = Standard, Name, Anteil, Netzkosten), Wahl in `localStorage` `spSort`. „Rest vom Haus“ und „Haus gesamt“ immer unten. Nur Anzeige, kein Datenladen geändert (kein Lasttest nötig).
 
-## Organisation fehlt (0.10.2)
-- 13.12. abends: Live zeigte „InfluxDB 400 … Please provide either orgID or org“, also war `influx_org` leer/fehlend (Ursache ungeklärt, 0.10.1 änderte nichts an der Verbindung). `influx.js` schlägt eine fehlende Organisation jetzt selbst nach (Bucket → orgID → Name, nur im Speicher, `orgParam`), leere gespeicherte Verbindungswerte zählen als fehlend, sonst klare Meldung. Test `test/org.test.js` mit Fake-InfluxDB. Das Bote-Skript bekommt die Org nach dem Nachschlagen mit.
+## Organisation/Bucket leer (0.10.2/0.10.3)
+- 13.12. abends: In den Einstellungen waren Organisation UND Bucket leer (Screenshot des Nutzers), Live: „InfluxDB 400 … Please provide either orgID or org“, Bote-Skript: „bucket not found“. Ursache, warum die DB-Werte leer waren, ungeklärt (0.10.1 änderte an der Verbindung nichts). Sofort-Abhilfe: Einstellungen → Datenquelle, beide Felder von Hand eintragen. Patch: `ensureConn` in `influx.js` ergänzt fehlende Organisation/Bucket aus der InfluxDB (Bucket-Liste, einziges Nutzer-Bucket oder `solectrus`; höchstens 1 Versuch/min, nur im Speicher), leere gespeicherte Werte zählen als fehlend, sonst klare Meldung. Test `test/org.test.js`. Fester Name nur als Rückfall im Code für den Nutzer-Bucket (kein Hinweis auf andere Produkte).
 
 ## Sammelliste (gebündelt umsetzen, nicht einzeln pushen)
 - (leer)

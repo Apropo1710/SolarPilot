@@ -46,7 +46,7 @@ export function createApp(cfg, { fetchHours = influx.hourly, fetchLast = influx.
   else if (!getSetting(db, 'admin_hash') && cfg.adminPassword) setSetting(db, 'admin_hash', hashPassword(cfg.adminPassword));
   for (const [k, v] of Object.entries(cfg.envInflux || {})) if (getSetting(db, 'influx_' + k) == null) setSetting(db, 'influx_' + k, v);
   const defaults = { url: ic.url, org: ic.org, bucket: ic.bucket, token: ic.token };
-  const applyConn = () => { for (const k of Object.keys(defaults)) ic[k] = getSetting(db, 'influx_' + k) || defaults[k]; ic.orgId = ''; };
+  const applyConn = () => { for (const k of Object.keys(defaults)) ic[k] = getSetting(db, 'influx_' + k) || defaults[k]; ic.orgId = ''; ic._tried = 0; };
   applyConn();
   const hasPassword = () => !!getSetting(db, 'admin_hash');
   const cookieFor = () => `sp_session=${makeSession(secret)}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${30 * 86400}${cfg.secureCookie ? '; Secure' : ''}`;
