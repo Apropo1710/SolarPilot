@@ -40,9 +40,9 @@ export const binOf = (el, az) => Math.max(0, Math.min(17, Math.floor(el / 5))) *
 export const SNOW_M = 0.02; // ab 2 cm Schnee am Boden gilt eine Stunde als „Schnee“
 
 // Vorhersage in kW für einen Abschnitt. Ohne gelerntes Modell: übliche Verluste (Faktor 0,8).
-export function predict(m, f, snow = 0) {
+export function predict(m, f, snow = 0, month = 0) {
   const a = m ? (m.bins[f.bin] ?? m.a) : 0.8, b = m ? m.b : 0.8;
-  let p = a * f.D + b * f.F;
+  let p = (a * f.D + b * f.F) * (m?.months?.[month] ?? 1);
   if (m && snow >= SNOW_M && m.snow != null) p *= m.snow;
   return Math.max(0, m?.pmax ? Math.min(p, m.pmax) : p);
 }
@@ -91,12 +91,25 @@ export function fit(rows, { dayOf } = {}) {
   }
   if (sQ >= 5) m.snow = Math.round(Math.max(0, Math.min(1, sP / sQ)) * 1000) / 1000;
 
-  // Rückblick über die Lerndaten: Tagessummen gemessen gegen berechnet.
   if (dayOf) {
+    // Jahreszeit-Ausgleich: je Kalendermonat, wie viel im Schnitt wirklich kam (Winterdunst, Hochnebel, Reif …),
+    // zum Wert 1 hingezogen (zählt wie 10 kWh), damit Monate mit wenig Ertrag nicht überreagieren.
+    const mp = new Float64Array(13), mq = new Float64Array(13);
+    for (let i = 0; i < N; i++) {
+      const o = i * 6; if (rows[o + 4] >= SNOW_M) continue;
+      const mo = Number(dayOf(rows[o]).slice(5, 7));
+      mq[mo] += predict(m, { D: rows[o + 1], F: rows[o + 2], bin: rows[o + 3] }, 0); mp[mo] += rows[o + 5];
+    }
+    m.months = {}; m.mbias = {};
+    for (let mo = 1; mo <= 12; mo++) if (mq[mo] > 0) {
+      m.months[mo] = Math.round(Math.max(0.3, Math.min(1.5, (mp[mo] + 10) / (mq[mo] + 10))) * 1000) / 1000;
+      m.mbias[mo] = Math.round((mq[mo] / Math.max(mp[mo], 1e-9) - 1) * 1000) / 10; // ohne Ausgleich: so viel % zu hoch (+) bzw. zu niedrig (−)
+    }
+    // Rückblick über die Lerndaten: Tagessummen gemessen gegen berechnet.
     const day = new Map();
     for (let i = 0; i < N; i++) {
       const o = i * 6, d = dayOf(rows[o]);
-      const q = predict(m, { D: rows[o + 1], F: rows[o + 2], bin: rows[o + 3] }, rows[o + 4]);
+      const q = predict(m, { D: rows[o + 1], F: rows[o + 2], bin: rows[o + 3] }, rows[o + 4], Number(d.slice(5, 7)));
       const x = day.get(d) || [0, 0, 0]; x[0] += q; x[1] += rows[o + 5]; x[2]++; day.set(d, x);
     }
     let err = 0, act = 0, days = 0;

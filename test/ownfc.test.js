@@ -31,6 +31,7 @@ function truth(t) {
   const w = weather(t), f = features(t, H, w, site);
   let p = (shaded(f.el, f.az) ? 0.2 : 0.85) * f.D + 0.9 * f.F;
   if (w.snow) p *= 0.1;
+  if (new Date(t).getUTCMonth() === 11) p *= 0.6; // Dezember: Dunst/Hochnebel, den die Vorhersage nicht kennt
   return Math.min(p, 4);
 }
 
@@ -50,6 +51,11 @@ test('Lernen: Schatten, Streulicht, Schnee und Obergrenze werden erkannt', () =>
   assert.ok(sh < 0.45, 'Schatten erkannt: ' + sh);
   assert.ok(Math.abs(free - 0.85) < 0.1, 'frei: ' + free);
   assert.ok(m.err < 6, 'Rückblick-Abweichung ' + m.err);
+  assert.ok(m.months[12] < 0.9 && m.mbias[12] > 10, `Dezember-Ausgleich ${m.months[12]}, vorher ${m.mbias[12]} % zu hoch`);
+  assert.ok(Math.abs(m.months[6] - 1) < 0.08, 'Juni ' + m.months[6]);
+  let pq = 0, pp = 0; // Dezember insgesamt: Rechnung trifft die Wirklichkeit
+  for (let i = 0; i < rows.length; i += 6) if (new Date(rows[i]).getUTCMonth() === 11) { pq += predict(m, { D: rows[i + 1], F: rows[i + 2], bin: rows[i + 3] }, rows[i + 4], 12); pp += rows[i + 5]; }
+  assert.ok(Math.abs(pq / pp - 1) < 0.05, 'Dezember ' + pq / pp);
   assert.equal(predict(m, { D: 100, F: 0, bin: binOf(40, 0) }), m.pmax);
   assert.equal(fit(new Float64Array(60)), null, 'zu wenig Daten');
 });

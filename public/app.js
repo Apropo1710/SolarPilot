@@ -530,6 +530,7 @@ function ownStatus(o) {
   if (!m) return `<p><b>Eigene Prognose:</b> ${o.learning ? 'lernt gerade aus deinen Messwerten (holt einmalig die Wetterdaten seit Beginn der Anlage, dauert einige Minuten).' : 'noch nicht gelernt. Startet, sobald alle Messwerte in SolarPilot geladen sind.'}</p>${o.error ? `<div class="warn">${esc(o.error)}</div>` : ''}`;
   return `<p><b>Eigene Prognose:</b> gelernt aus ${m.days} Tagen (Stand ${dt(m.at)}). Rückblickend lag sie im Schnitt ${num(m.err, 0)} % neben der echten Tagessumme.`
     + ` ${m.shade ? `Schatten erkannt bei ${m.shade} Sonnenständen.` : 'Kein nennenswerter Schatten erkannt.'}`
+    + (m.mf != null && Math.abs(m.mf - 1) >= 0.03 ? ` Jahreszeit-Ausgleich für ${new Date(2000, m.month - 1, 1).toLocaleDateString('de-DE', { month: 'long' })}: Früher lag die reine Wetter-Rechnung in diesem Monat im Schnitt ${num(Math.abs(m.mbias), 0)} % zu ${m.mbias > 0 ? 'hoch' : 'niedrig'}, das wird ausgeglichen.` : '')
     + ` ${m.snow != null ? `Bei Schnee kommen etwa ${num(m.snow * 100, 0)} % der üblichen Erzeugung.` : 'Für Schnee gibt es noch zu wenige Beispiele.'}`
     + `<br>Letzter Abruf: ${dt(o.lastOk)}${days ? '. Erwartet: ' + days : ''}.</p>${o.error ? `<div class="warn">${esc(o.error)}</div>` : ''}`;
 }

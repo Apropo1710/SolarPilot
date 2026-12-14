@@ -107,7 +107,7 @@ export function createOwnForecast(db, { tz, site, readPv, ready = () => true, fe
       const g = num(q.shortwave_radiation?.[i]), n = num(q.direct_normal_irradiance?.[i]), d = num(q.diffuse_radiation?.[i]);
       if (g == null || n == null || d == null) continue;
       const t = T[i] * 1000 - Q, f = features(t, Q, { ghi: g, dni: n, dhi: d }, s);
-      const kw = predict(m, f, snowAt.get(floorHour(t)) ?? 0), h = floorHour(t);
+      const kw = predict(m, f, snowAt.get(floorHour(t)) ?? 0, Number(localDate(t, tz).slice(5, 7))), h = floorHour(t);
       sum.set(h, (sum.get(h) || 0) + kw * 1000 / 4); // vier Viertelstunden → Stundenmittel in W
     }
     if (!sum.size) throw new Error('Open-Meteo hat keine Werte geliefert');
@@ -172,7 +172,7 @@ export function createOwnForecast(db, { tz, site, readPv, ready = () => true, fe
   // Lernen: einmal, sobald die Historie in SolarPilot fertig ist, danach jede Nacht ab 2 Uhr (bei Fehler frühestens nach 1 h neu).
   function learnDue(t = now()) {
     if (!okSite() || !ready() || t < st.blockedUntil || t - st.learnTry < H) return false;
-    if (!model || model.planes !== JSON.stringify(site().planes)) return true;
+    if (!model || !model.months || model.planes !== JSON.stringify(site().planes)) return true; // ohne Jahreszeit-Ausgleich (vor 0.11.1): neu lernen
     return localDate(model.at, tz) !== localDate(t, tz) && localHour(t) >= 2;
   }
   const fetchDue = (t = now()) => !!okSite() && t >= st.blockedUntil && t - st.lastOk >= H && t - st.lastTry >= 10 * 60e3;
@@ -222,7 +222,7 @@ export function createOwnForecast(db, { tz, site, readPv, ready = () => true, fe
   function info() {
     return {
       active: has(), lastOk: st.lastOk || null, error: st.error, learning: !!st.learning, days: days(), corr: st.corr?.f ?? 1,
-      model: model ? { at: model.at, days: model.days, err: model.err, snow: model.snow, shade: Object.entries(model.bins).filter(([k, v]) => k >= 72 && v < 0.7 * model.a).length } : null,
+      model: model ? { at: model.at, days: model.days, err: model.err, snow: model.snow, month: Number(localDate(now(), tz).slice(5, 7)), mf: model.months?.[Number(localDate(now(), tz).slice(5, 7))] ?? null, mbias: model.mbias?.[Number(localDate(now(), tz).slice(5, 7))] ?? null, shade: Object.entries(model.bins).filter(([k, v]) => k >= 72 && v < 0.7 * model.a).length } : null,
     };
   }
   return { start, stop, tick, learn, fetchNow, loadHistory, snapshot, updateCorr, accuracy, siteChanged, forRange, days, info, has, get model() { return model; }, get version() { return version; }, binOf };
