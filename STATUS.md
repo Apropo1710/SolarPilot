@@ -1,4 +1,4 @@
-# Status SolarPilot (Übergabe, Stand 14.12.2026 abends, Version 0.11.1)
+# Status SolarPilot (Übergabe, Stand 14.12.2026 abends, Version 0.11.2)
 
 Eigene Web-App ohne Abo. Läuft beim Nutzer (Andreas) auf der Synology DS218+ (192.168.178.27:8090), Daten aus der InfluxDB der Anlage. Alles funktioniert nach einem schweren Zwischenfall am 12.12. (siehe Lehren).
 
@@ -96,7 +96,7 @@ Updates holt SolarPilot selbst (Einstellungen → Update), kein Watchtower mehr.
 - Stale Async-Updates: Ansichten prüfen nach jedem `await` den `gen`-Zähler.
 
 ## Offene Fragen
-- 0.11.0 (eigene Prognose) läuft auf der NAS: echter Abruf und Lernen klappen (14.12. 17:17: gelernt aus 1645 Tagen, Rückblick 14 %, Schatten bei 11 Sonnenständen, Schnee-Faktor 54 %). Noch offen: wie die Treffsicherheit nach 2–3 Wochen im Vergleich zu Forecast.Solar aussieht. Dann eine Quelle entfernen.
+- 0.11.1 läuft auf der NAS, Neulernen nach dem Update klappte (14.12. 18:07). 0.11.0 (eigene Prognose) lief vorher: echter Abruf und Lernen klappen (14.12. 17:17: gelernt aus 1645 Tagen, Rückblick 14 %, Schatten bei 11 Sonnenständen, Schnee-Faktor 54 %). Noch offen: wie die Treffsicherheit nach 2–3 Wochen im Vergleich zu Forecast.Solar aussieht. Dann eine Quelle entfernen.
 - Prognose (0.10.0) läuft auf der NAS: echter Abruf von Forecast.Solar klappt (12.12. 21:00, Handy-Screenshot: heute 3,1 kWh erwartet, 3,0 erzeugt). Anlagendaten sind vorläufig (Neigung 30° geschätzt), Nutzer prüft sie und ändert sie selbst im Reiter Anlage. Energiefluss am Handy größer: vom Nutzer gesehen.
 - Umstellung auf 0.5.0 erledigt (12.12., Watchtower-Container per Aufgabenplaner entfernt, Projekt mit neuem Compose ohne Watchtower läuft laut Nutzer). Erstes echtes Update über den Starter auf der NAS (0.5.0→0.6.0) per Knopf „Jetzt aktualisieren“ lief laut Nutzer (12.12.) in wenigen Sekunden durch. Der automatische Weg (alle 6 h) ist noch nicht beobachtet (Release war nur 7 min alt). Compose auf der NAS läuft seit 12.12. 15:40 ohne Geheimnisse, Login nach Abmelden funktioniert (Nutzer bestätigt). Release 0.5.0 von GitHub laden/prüfen/entpacken mit echtem Release getestet (aus der Cloud, nicht von der NAS).
 - Anschaffungskosten der Anlage noch nicht eingetragen (für Amortisation).
@@ -113,7 +113,8 @@ Updates holt SolarPilot selbst (Einstellungen → Update), kein Watchtower mehr.
 - 13.12. abends: In den Einstellungen waren Organisation UND Bucket leer (Screenshot des Nutzers), Live: „InfluxDB 400 … Please provide either orgID or org“, Bote-Skript: „bucket not found“. Ursache, warum die DB-Werte leer waren, ungeklärt (0.10.1 änderte an der Verbindung nichts). Sofort-Abhilfe: Einstellungen → Datenquelle, beide Felder von Hand eintragen. Patch: `ensureConn` in `influx.js` ergänzt fehlende Organisation/Bucket aus der InfluxDB (Bucket-Liste, einziges Nutzer-Bucket oder `solectrus`; höchstens 1 Versuch/min, nur im Speicher), leere gespeicherte Werte zählen als fehlend, sonst klare Meldung. Test `test/org.test.js`. Fester Name nur als Rückfall im Code für den Nutzer-Bucket (kein Hinweis auf andere Produkte).
 
 ## Sammelliste (gebündelt umsetzen, nicht einzeln pushen)
-- Erledigt im Code, kommt mit der nächsten Version: Reiter Anlage, Karte Prognose aufgeräumt (Nutzer 14.12.: „recht unübersichtlich“): Tabelle heute/morgen/übermorgen mit Eigene | Forecast.Solar, Zeile Treffsicherheit, „Was gelernt“ und „Wie funktioniert das?“ zum Aufklappen. Dazu Spalte „Echt“ (heute bis jetzt) und Tabelle „Bisher“ mit den letzten 7 Tagen: Morgen-Prognose je Quelle neben dem echten Ertrag, die nähere grün (Nutzerwunsch 14.12.; `acc.hist` aus `/api/forecast`).
+- (leer)
+- In 0.11.2 (14.12., Nutzer: „Bau ein“): Reiter Anlage, Karte Prognose aufgeräumt (Nutzer 14.12.: „recht unübersichtlich“): Tabelle heute/morgen/übermorgen mit Eigene | Forecast.Solar, Zeile Treffsicherheit, „Was gelernt“ und „Wie funktioniert das?“ zum Aufklappen. Dazu Spalte „Echt“ (heute bis jetzt) und Tabelle „Bisher“ mit den letzten 7 Tagen: Morgen-Prognose je Quelle neben dem echten Ertrag, die nähere grün (Nutzerwunsch 14.12.; `acc.hist` aus `/api/forecast`).
 - (die drei Punkte unten sind mit 0.11.1 am 14.12. freigegeben, Nutzer: „Mach“)
 - In 0.11.1: Update-Karte sucht beim Öffnen frisch nach einer neuen Version, wenn die letzte Suche älter als 10 min ist (vorher stand dort bis zu 6 h lang die alte „neueste Version“, Hinweis des Nutzers 14.12.).
 - In 0.11.1: Eigene Prognose „heute erwartet“ = bisher erzeugt + Rest des Tages (14.12. abends stand 1,2 kWh da, obwohl schon 1,8 erzeugt waren). Morgen-Prognose für die Treffsicherheit nur zwischen 5 und 10 Uhr festhalten (der 14.12. wurde abends festgehalten und zählt dadurch schief).
