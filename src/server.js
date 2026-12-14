@@ -11,6 +11,7 @@ import { rangeFor, localDate, makeBuilder, rollupMonths, dayStart, HISTORY_FROM 
 import { createStore } from './store.js';
 import { createBridge } from './iobroker.js';
 import { createForecast } from './forecast.js';
+import { createOwnForecast } from './ownfc.js';
 
 const PUB = join(fileURLToPath(new URL('.', import.meta.url)), '..', 'public');
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon' };
@@ -30,7 +31,7 @@ function launcherLink() {
   });
 }
 
-export function createApp(cfg, { fetchHours = influx.hourly, fetchLast = influx.last, fetchSchema = influx.schema, updater = launcherLink(), fcFetch = fetch } = {}) {
+export function createApp(cfg, { fetchHours = influx.hourly, fetchLast = influx.last, fetchSchema = influx.schema, updater = launcherLink(), fcFetch = fetch, ownOpts = {} } = {}) {
   const db = openDb(cfg.dataDir);
   let secret = cfg.sessionSecret || getSetting(db, 'session_secret');
   if (!secret) { secret = newSecret(); setSetting(db, 'session_secret', secret); }
@@ -82,6 +83,22 @@ export function createApp(cfg, { fetchHours = influx.hourly, fetchLast = influx.
   const refreshSeries = () => store.setWanted(allPairs().map(p => ({ m: p.m, f: p.f })));
   refreshSeries();
   const fc = createForecast(db, { tz: cfg.tz, fetchFn: fcFetch });
+  // Eigene, lernende Prognose (Open-Meteo + eigene Messwerte). Erzeugung je Stunde in kW aus dem Stundenspeicher.
+  const pvKey = () => `${ic.series.pv.m}/${ic.series.pv.f}`;
+  async function readPv(start, stop) {
+    const map = new Map();
+    await store.readHours({ [pvKey()]: 'pv' }, start, stop, h => { if (h.v.pv != null) map.set(h.t, h.v.pv); });
+    return map;
+  }
+  const firstPvDay = () => {
+    const id = db.prepare('SELECT id FROM series WHERE key=?').get(pvKey())?.id;
+    const t = id == null ? null : db.prepare('SELECT MIN(t) t FROM hours WHERE series=? AND v>0').get(id)?.t;
+    return t ? localDate(t, cfg.tz) : HISTORY_FROM;
+  };
+  const own = createOwnForecast(db, {
+    tz: cfg.tz, fetchFn: fcFetch, readPv, ready: () => store.status().ready, historyFrom: firstPvDay,
+    site: () => { try { return JSON.parse(getSetting(db, 'fc_site') || 'null'); } catch { return null; } }, ...ownOpts,
+  });
 
   // Schwere Rechnungen (Gesamt, Jahr) laufen nacheinander, nie gleichzeitig: hält den Speicher klein.
   let queue = Promise.resolve();
@@ -195,19 +212,23 @@ export function createApp(cfg, { fetchHours = influx.hourly, fetchLast = influx.
       if (!DATE.test(date) || (to && !DATE.test(to))) return send(res, 400, { error: 'Datum ungültig' });
       if (!['day', 'week', 'month', 'year', 'all', 'custom'].includes(range)) return send(res, 400, { error: 'Zeitraum ungültig' });
       const d = await rangeData(range, date, null, to);
-      return send(res, 200, { ...d, forecast: range === 'all' ? null : fc.forRange(dayStart(d.from, cfg.tz), dayStart(d.to, cfg.tz), d.gran) });
+      const a = dayStart(d.from, cfg.tz), b = dayStart(d.to, cfg.tz);
+      return send(res, 200, { ...d, forecast: range === 'all' ? null : own.has() ? own.forRange(a, b, d.gran) : fc.forRange(a, b, d.gran) });
     }
     if (p === '/api/forecast' && m === 'GET') {
-      const i = fc.info(), today = localDate(Date.now(), cfg.tz);
-      let actual = null;
-      if (i.days.some(x => x.date === today)) try { actual = (await rangeData('day', today)).totals.pv; } catch { /* egal */ }
-      return send(res, 200, { ...i, site: admin ? i.site : undefined, today, actualToday: actual });
+      const i = fc.info(), o = own.info(), today = localDate(Date.now(), cfg.tz);
+      const days = o.active ? o.days : i.days;
+      let actual = null, acc = {};
+      if (days.some(x => x.date === today)) try { actual = (await rangeData('day', today)).totals.pv; } catch { /* egal */ }
+      try { acc = await own.accuracy(); } catch { /* egal */ }
+      return send(res, 200, { ...i, site: admin ? i.site : undefined, today, actualToday: actual, source: o.active ? 'own' : 'fs', days, fsDays: i.days, fsLastOk: i.lastOk, fsError: i.error, own: o, acc });
     }
     if (p.startsWith('/api/forecast/')) {
       if (!admin) return send(res, 401, { error: 'Login nötig' });
-      if (p === '/api/forecast/site' && m === 'PUT') { const err = fc.saveSite(await body(req)); return err ? send(res, 400, { error: err }) : send(res, 200, fc.info()); }
+      if (p === '/api/forecast/site' && m === 'PUT') { const err = fc.saveSite(await body(req)); if (!err) own.siteChanged(); return err ? send(res, 400, { error: err }) : send(res, 200, fc.info()); }
       if (p === '/api/forecast/refresh' && m === 'POST') {
         const r = fc.manual(); if (typeof r === 'string') return send(res, 429, { error: r });
+        own.tick();
         await r; return send(res, 200, fc.info());
       }
       if (p === '/api/forecast/geocode' && m === 'GET') {
@@ -306,12 +327,12 @@ export function createApp(cfg, { fetchHours = influx.hourly, fetchLast = influx.
       await serveStatic(req, res, url.pathname);
     } catch (e) { send(res, 500, { error: e.message }); }
   });
-  return { server, db, store, refreshSeries, fc };
+  return { server, db, store, refreshSeries, fc, own };
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const cfg = loadConfig();
-  const { server, db, store, refreshSeries, fc } = createApp(cfg);
+  const { server, db, store, refreshSeries, fc, own } = createApp(cfg);
   if (!getSetting(db, 'admin_hash')) console.warn('Noch nicht eingerichtet: bitte SolarPilot im Browser öffnen und die Ersteinrichtung ausfüllen.');
   else if (!cfg.influx.token) console.warn('InfluxDB-Token fehlt: keine Daten (Einstellungen → Zugang und Datenquelle).');
   db.exec("UPDATE consumers SET measurement='custom_01', field='power' WHERE measurement='SENEC' AND field='custom_power_01'");
@@ -323,6 +344,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   refreshSeries();
   store.start();
   fc.start();
+  own.start();
   server.listen(cfg.port, () => { console.log(`SolarPilot ${VERSION} läuft auf Port ${cfg.port}`); process.send?.({ type: 'ready', version: VERSION }); });
   // Ohne Starter (z. B. Starter beendet) nicht verwaist weiterlaufen.
   process.on('disconnect', () => process.exit(0));

@@ -276,10 +276,16 @@ function fcCard(i) {
   if (!i.configured) return `<div class="k">Prognose</div><div class="muted">Noch nicht eingerichtet. Unter ${link} Standort und Dachflächen eintragen, dann steht hier, wie viel Sonnenstrom heute und morgen zu erwarten ist.</div>`;
   const name = d => d === i.today ? 'Heute' : d === addDay(i.today, 1) ? 'Morgen' : new Date(d + 'T12:00').toLocaleDateString('de-DE', { weekday: 'long' });
   const days = i.days.map(d => `<div class="fd"><div class="k">${name(d.date)} erwartet</div><div class="v" style="color:#fde68a">${num(d.kwh)} <small>kWh</small></div>${d.date === i.today && i.actualToday != null ? `<div class="muted">bisher erzeugt ${num(i.actualToday)} kWh</div>` : ''}</div>`).join('');
-  const stand = i.lastOk ? `Stand ${new Date(i.lastOk).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })} Uhr` : 'noch kein Abruf';
-  return `<div class="k">Prognose</div>${days ? `<div class="fds">${days}</div>` : '<div class="muted" style="margin:6px 0">Noch keine Werte. Die erste Prognose wird gerade abgerufen (tagsüber alle 2 Stunden).</div>'}`
-    + (i.error && (!i.lastOk || Date.now() - i.lastOk > 6 * 36e5) ? `<div class="warn">${esc(i.error)}</div>` : '')
-    + `<div class="muted" style="margin-top:6px">Wetterbasierte Schätzung von Forecast.Solar, ${stand}. Im Tagesdiagramm als gestrichelte Linie.</div>`;
+  const own = i.source === 'own', o = i.own || {}, last = own ? o.lastOk : i.lastOk;
+  const stand = last ? `Stand ${new Date(last).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })} Uhr` : 'noch kein Abruf';
+  const fsT = (i.fsDays || []).filter(d => d.date === i.today || d.date === addDay(i.today, 1)).map(d => `${d.date === i.today ? 'heute' : 'morgen'} ${num(d.kwh)} kWh`).join(', ');
+  const corr = own && o.corr && Math.abs(o.corr - 1) >= 0.05 ? `<div class="muted">Heute bisher ${o.corr < 1 ? 'weniger' : 'mehr'} Sonne als vorhergesagt, der Rest des Tages ist entsprechend ${o.corr < 1 ? 'gesenkt' : 'angehoben'}.</div>` : '';
+  const a = i.acc || {}, accT = a.own || a.fs ? `Treffsicherheit (Abweichung der Morgen-Prognose vom echten Ergebnis, letzte 30 Tage): ${[a.own && `eigene ${num(a.own.pct, 0)} % (${a.own.days} Tage)`, a.fs && `Forecast.Solar ${num(a.fs.pct, 0)} % (${a.fs.days} Tage)`].filter(Boolean).join(', ')}. Kleiner ist besser.` : 'Treffsicherheit: wird ab morgen täglich gesammelt.';
+  return `<div class="k">Prognose</div>${days ? `<div class="fds">${days}</div>` : '<div class="muted" style="margin:6px 0">Noch keine Werte. Die erste Prognose wird gerade abgerufen.</div>'}${corr}`
+    + (!own && o.error && !o.learning ? `<div class="warn">Eigene Prognose: ${esc(o.error)}</div>` : '')
+    + (i.error && (!i.lastOk || Date.now() - i.lastOk > 6 * 36e5) && !own ? `<div class="warn">${esc(i.error)}</div>` : '')
+    + `<div class="muted" style="margin-top:6px">${own ? `Eigene Prognose aus Wetterdaten (Open-Meteo, Deutscher Wetterdienst), gelernt aus ${o.model?.days ?? 0} Tagen deiner Anlage, ${stand}.${fsT ? ' Zum Vergleich Forecast.Solar: ' + fsT + '.' : ''}` : `Wetterbasierte Schätzung von Forecast.Solar, ${stand}.${o.learning ? ' Die eigene Prognose lernt gerade aus deinen Messwerten und übernimmt danach.' : ''}`} Im Tagesdiagramm als gestrichelte Linie.</div>`
+    + `<div class="muted" style="margin-top:4px">${accT}</div>`;
 }
 document.addEventListener('click', e => { const a = e.target.closest('a[data-tab]'); if (a) try { localStorage.setItem('spTab', a.dataset.tab); } catch { /* egal */ } });
 
@@ -509,7 +515,7 @@ const ANLAGE = `<div class="card tbl"><div class="k">Standort</div><p class="mut
     <p><b>Leistung (kWp):</b> die Spitzenleistung der Module auf dieser Fläche. Steht in der Rechnung oder im Angebot des Installateurs. Sonst: Anzahl der Module × Watt pro Modul (steht auf dem Datenblatt, z. B. 400 W) ÷ 1000. Beispiel: 20 Module × 400 W = 8 kWp.</p></div>
     <p class="row"><button class="btn" id="saveA">Speichern und Prognose abrufen</button><span id="mA" class="muted"></span></p></div>
   <div class="card"><div class="k">Prognose</div><div id="aSt" class="muted">Lade …</div><p class="row"><button class="btn g" id="aNow">Jetzt abrufen</button><span id="mA2" class="muted"></span></p>
-    <p class="muted">Quelle: Forecast.Solar (kostenlos, ohne Anmeldung). SolarPilot fragt tagsüber höchstens alle 2 Stunden nach und speichert das Ergebnis. Jede Dachfläche ist ein eigener Abruf.</p></div>`;
+    <p class="muted">Eigene Prognose: SolarPilot holt stündlich die Wettervorhersage von Open-Meteo (kostenlos, ohne Anmeldung; für Deutschland vom Deutschen Wetterdienst, in Viertelstunden) und rechnet sie auf deine Dachflächen um. Aus früheren Vorhersagen und deinen echten Messwerten lernt es, wie viel bei deiner Anlage wirklich ankommt (Schatten je Sonnenstand, trübes Wetter, Schnee), jede Nacht neu. Zum Vergleich läuft Forecast.Solar weiter (tagsüber höchstens alle 2 Stunden, je Dachfläche ein Abruf).</p></div>`;
 const plRow = (p = {}) => `<tr><td data-l="Name"><input value="${esc(p.name || '')}" placeholder="z. B. Süddach"></td><td data-l="Neigung in Grad"><input inputmode="decimal" value="${p.dec == null ? '' : String(p.dec).replace('.', ',')}" placeholder="35"></td><td data-l="Ausrichtung"><select>${(AZ.some(([v]) => v === p.az) || p.az == null ? AZ : [...AZ, [p.az, p.az + ' Grad']]).map(([v, n]) => `<option value="${v}"${v === (p.az ?? 0) ? ' selected' : ''}>${n}</option>`).join('')}</select></td><td data-l="Leistung in kWp"><input inputmode="decimal" value="${p.kwp == null ? '' : String(p.kwp).replace('.', ',')}"></td><td><button class="btn g">✕</button></td></tr>`;
 let aSite = null;
 function aPlace() {
@@ -517,11 +523,21 @@ function aPlace() {
   el.innerHTML = aSite?.lat != null ? `Gewählt: <b>${esc(aSite.place || 'eigene Koordinaten')}</b> (Breite ${num(aSite.lat, 4)}, Länge ${num(aSite.lon, 4)})` : 'Noch kein Standort gewählt.';
   $('#aLat').value = aSite?.lat != null ? String(aSite.lat).replace('.', ',') : ''; $('#aLon').value = aSite?.lon != null ? String(aSite.lon).replace('.', ',') : '';
 }
+// Stand der eigenen, lernenden Prognose in Worten.
+function ownStatus(o) {
+  if (!o) return '';
+  const m = o.model, days = (o.days || []).map((d, k) => `${['heute', 'morgen'][k] || new Date(d.date + 'T12:00').toLocaleDateString('de-DE', { weekday: 'long' })} ${num(d.kwh)} kWh`).join(', ');
+  if (!m) return `<p><b>Eigene Prognose:</b> ${o.learning ? 'lernt gerade aus deinen Messwerten (holt einmalig die Wetterdaten seit Beginn der Anlage, dauert einige Minuten).' : 'noch nicht gelernt. Startet, sobald alle Messwerte in SolarPilot geladen sind.'}</p>${o.error ? `<div class="warn">${esc(o.error)}</div>` : ''}`;
+  return `<p><b>Eigene Prognose:</b> gelernt aus ${m.days} Tagen (Stand ${dt(m.at)}). Rückblickend lag sie im Schnitt ${num(m.err, 0)} % neben der echten Tagessumme.`
+    + ` ${m.shade ? `Schatten erkannt bei ${m.shade} Sonnenständen.` : 'Kein nennenswerter Schatten erkannt.'}`
+    + ` ${m.snow != null ? `Bei Schnee kommen etwa ${num(m.snow * 100, 0)} % der üblichen Erzeugung.` : 'Für Schnee gibt es noch zu wenige Beispiele.'}`
+    + `<br>Letzter Abruf: ${dt(o.lastOk)}${days ? '. Erwartet: ' + days : ''}.</p>${o.error ? `<div class="warn">${esc(o.error)}</div>` : ''}`;
+}
 function renderFcStatus(i) {
   const el = $('#aSt'); if (!el) return;
-  const days = i.days.map(d => `${d.date === i.today ? 'heute' : new Date(d.date + 'T12:00').toLocaleDateString('de-DE', { weekday: 'long' })} ${num(d.kwh)} kWh`).join(', ');
+  const days = (i.fsDays || i.days).map(d => `${d.date === i.today ? 'heute' : new Date(d.date + 'T12:00').toLocaleDateString('de-DE', { weekday: 'long' })} ${num(d.kwh)} kWh`).join(', ');
   el.innerHTML = !i.configured ? 'Noch nicht eingerichtet: Standort und mindestens eine Dachfläche eintragen und speichern.'
-    : `Letzter Abruf: ${dt(i.lastOk)}${days ? '. Erwartet: ' + days : ''}.` + (i.error ? `<div class="warn">${esc(i.error)}</div>` : '') + (i.blockedUntil ? `<div class="muted">Forecast.Solar lässt wieder Abrufe zu ab ${new Date(i.blockedUntil).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })} Uhr.</div>` : '');
+    : ownStatus(i.own) + `<p>Forecast.Solar: letzter Abruf ${dt(i.fsLastOk ?? i.lastOk)}${days ? '. Erwartet: ' + days : ''}.</p>` + (i.fsError ?? i.error ? `<div class="warn">${esc(i.fsError ?? i.error)}</div>` : '') + (i.blockedUntil ? `<div class="muted">Forecast.Solar lässt wieder Abrufe zu ab ${new Date(i.blockedUntil).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })} Uhr.</div>` : '');
 }
 async function anlageCard(g) {
   try {
@@ -556,7 +572,7 @@ async function anlageClick(b) {
     flash($('#mA'), 'Gespeichert. Die Prognose kommt in wenigen Sekunden.', 8000); renderFcStatus(i);
     setTimeout(async () => { try { renderFcStatus(await api('/forecast')); } catch { /* egal */ } }, 8000);
   } catch (x) { flash($('#mA'), x.message, 8000); }
-  if (id === 'aNow') try { $('#mA2').textContent = 'Rufe ab …'; renderFcStatus(await api('/forecast/refresh', { method: 'POST', body: {} })); flash($('#mA2'), 'Fertig'); } catch (x) { flash($('#mA2'), x.message, 8000); }
+  if (id === 'aNow') try { $('#mA2').textContent = 'Rufe ab …'; await api('/forecast/refresh', { method: 'POST', body: {} }); renderFcStatus(await api('/forecast')); flash($('#mA2'), 'Fertig'); } catch (x) { flash($('#mA2'), x.message, 8000); }
 }
 // ---------- ioBroker (Einstellungen) ----------
 const sleep = ms => new Promise(ok => setTimeout(ok, ms));
