@@ -515,7 +515,7 @@ const ANLAGE = `<div class="card tbl"><div class="k">Standort</div><p class="mut
     <p><b>Leistung (kWp):</b> die Spitzenleistung der Module auf dieser Fläche. Steht in der Rechnung oder im Angebot des Installateurs. Sonst: Anzahl der Module × Watt pro Modul (steht auf dem Datenblatt, z. B. 400 W) ÷ 1000. Beispiel: 20 Module × 400 W = 8 kWp.</p></div>
     <p class="row"><button class="btn" id="saveA">Speichern und Prognose abrufen</button><span id="mA" class="muted"></span></p></div>
   <div class="card"><div class="k">Prognose</div><div id="aSt" class="muted">Lade …</div><p class="row"><button class="btn g" id="aNow">Jetzt abrufen</button><span id="mA2" class="muted"></span></p>
-    <p class="muted">Eigene Prognose: SolarPilot holt stündlich die Wettervorhersage von Open-Meteo (kostenlos, ohne Anmeldung; für Deutschland vom Deutschen Wetterdienst, in Viertelstunden) und rechnet sie auf deine Dachflächen um. Aus früheren Vorhersagen und deinen echten Messwerten lernt es, wie viel bei deiner Anlage wirklich ankommt (Schatten je Sonnenstand, trübes Wetter, Schnee), jede Nacht neu. Zum Vergleich läuft Forecast.Solar weiter (tagsüber höchstens alle 2 Stunden, je Dachfläche ein Abruf).</p></div>`;
+    <details><summary>Wie funktioniert das?</summary><p class="muted">Eigene Prognose: SolarPilot holt stündlich die Wettervorhersage von Open-Meteo (kostenlos, ohne Anmeldung; für Deutschland vom Deutschen Wetterdienst, in Viertelstunden) und rechnet sie auf deine Dachflächen um. Aus früheren Vorhersagen und deinen echten Messwerten lernt es, wie viel bei deiner Anlage wirklich ankommt (Schatten je Sonnenstand, trübes Wetter, Schnee), jede Nacht neu. Zum Vergleich läuft Forecast.Solar weiter (tagsüber höchstens alle 2 Stunden, je Dachfläche ein Abruf).</p></details></div>`;
 const plRow = (p = {}) => `<tr><td data-l="Name"><input value="${esc(p.name || '')}" placeholder="z. B. Süddach"></td><td data-l="Neigung in Grad"><input inputmode="decimal" value="${p.dec == null ? '' : String(p.dec).replace('.', ',')}" placeholder="35"></td><td data-l="Ausrichtung"><select>${(AZ.some(([v]) => v === p.az) || p.az == null ? AZ : [...AZ, [p.az, p.az + ' Grad']]).map(([v, n]) => `<option value="${v}"${v === (p.az ?? 0) ? ' selected' : ''}>${n}</option>`).join('')}</select></td><td data-l="Leistung in kWp"><input inputmode="decimal" value="${p.kwp == null ? '' : String(p.kwp).replace('.', ',')}"></td><td><button class="btn g">✕</button></td></tr>`;
 let aSite = null;
 function aPlace() {
@@ -523,22 +523,28 @@ function aPlace() {
   el.innerHTML = aSite?.lat != null ? `Gewählt: <b>${esc(aSite.place || 'eigene Koordinaten')}</b> (Breite ${num(aSite.lat, 4)}, Länge ${num(aSite.lon, 4)})` : 'Noch kein Standort gewählt.';
   $('#aLat').value = aSite?.lat != null ? String(aSite.lat).replace('.', ',') : ''; $('#aLon').value = aSite?.lon != null ? String(aSite.lon).replace('.', ',') : '';
 }
-// Stand der eigenen, lernenden Prognose in Worten.
-function ownStatus(o) {
-  if (!o) return '';
-  const m = o.model, days = (o.days || []).map((d, k) => `${['heute', 'morgen'][k] || new Date(d.date + 'T12:00').toLocaleDateString('de-DE', { weekday: 'long' })} ${num(d.kwh)} kWh`).join(', ');
-  if (!m) return `<p><b>Eigene Prognose:</b> ${o.learning ? 'lernt gerade aus deinen Messwerten (holt einmalig die Wetterdaten seit Beginn der Anlage, dauert einige Minuten).' : 'noch nicht gelernt. Startet, sobald alle Messwerte in SolarPilot geladen sind.'}</p>${o.error ? `<div class="warn">${esc(o.error)}</div>` : ''}`;
-  return `<p><b>Eigene Prognose:</b> gelernt aus ${m.days} Tagen (Stand ${dt(m.at)}). Rückblickend lag sie im Schnitt ${num(m.err, 0)} % neben der echten Tagessumme.`
-    + ` ${m.shade ? `Schatten erkannt bei ${m.shade} Sonnenständen.` : 'Kein nennenswerter Schatten erkannt.'}`
-    + (m.mf != null && Math.abs(m.mf - 1) >= 0.03 ? ` Jahreszeit-Ausgleich für ${new Date(2000, m.month - 1, 1).toLocaleDateString('de-DE', { month: 'long' })}: Früher lag die reine Wetter-Rechnung in diesem Monat im Schnitt ${num(Math.abs(m.mbias), 0)} % zu ${m.mbias > 0 ? 'hoch' : 'niedrig'}, das wird ausgeglichen.` : '')
-    + ` ${m.snow != null ? `Bei Schnee kommen etwa ${num(m.snow * 100, 0)} % der üblichen Erzeugung.` : 'Für Schnee gibt es noch zu wenige Beispiele.'}`
-    + `<br>Letzter Abruf: ${dt(o.lastOk)}${days ? '. Erwartet: ' + days : ''}.</p>${o.error ? `<div class="warn">${esc(o.error)}</div>` : ''}`;
-}
+// Prognose-Stand im Reiter Anlage: oben Tabelle (eigene neben Forecast.Solar) und Treffsicherheit, Details zum Aufklappen.
 function renderFcStatus(i) {
   const el = $('#aSt'); if (!el) return;
-  const days = (i.fsDays || i.days).map(d => `${d.date === i.today ? 'heute' : new Date(d.date + 'T12:00').toLocaleDateString('de-DE', { weekday: 'long' })} ${num(d.kwh)} kWh`).join(', ');
-  el.innerHTML = !i.configured ? 'Noch nicht eingerichtet: Standort und mindestens eine Dachfläche eintragen und speichern.'
-    : ownStatus(i.own) + `<p>Forecast.Solar: letzter Abruf ${dt(i.fsLastOk ?? i.lastOk)}${days ? '. Erwartet: ' + days : ''}.</p>` + (i.fsError ?? i.error ? `<div class="warn">${esc(i.fsError ?? i.error)}</div>` : '') + (i.blockedUntil ? `<div class="muted">Forecast.Solar lässt wieder Abrufe zu ab ${new Date(i.blockedUntil).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })} Uhr.</div>` : '');
+  if (!i.configured) { el.innerHTML = 'Noch nicht eingerichtet: Standort und mindestens eine Dachfläche eintragen und speichern.'; return; }
+  const o = i.own || {}, m = o.model, fsD = i.fsDays || [], owD = o.days || [];
+  const dates = [...new Set([...owD, ...fsD].map(d => d.date))].sort().slice(0, 3);
+  const name = d => d === i.today ? 'Heute' : d === addDay(i.today, 1) ? 'Morgen' : new Date(d + 'T12:00').toLocaleDateString('de-DE', { weekday: 'long' });
+  const val = (list, d) => { const x = list.find(y => y.date === d); return x ? num(x.kwh) + ' kWh' : '–'; };
+  const time = t => t ? new Date(t).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }) + ' Uhr' : '–';
+  const table = dates.length ? `<table class="fct"><tr><th></th><th>Eigene</th><th>Forecast.Solar</th></tr>${dates.map(d => `<tr><td>${name(d)}</td><td>${val(owD, d)}</td><td>${val(fsD, d)}</td></tr>`).join('')}<tr class="muted"><td>Abgerufen</td><td>${time(o.lastOk)}</td><td>${time(i.fsLastOk ?? i.lastOk)}</td></tr></table>` : '';
+  const a = i.acc || {}, acc = a.own || a.fs ? `<p><b>Treffsicherheit</b> (letzte 30 Tage, kleiner ist besser): ${[a.own && `eigene ${num(a.own.pct, 0)} %`, a.fs && `Forecast.Solar ${num(a.fs.pct, 0)} %`].filter(Boolean).join(' · ')}</p>` : '<p class="muted">Treffsicherheit: wird ab morgen früh gesammelt.</p>';
+  const month = m?.month ? new Date(2000, m.month - 1, 1).toLocaleDateString('de-DE', { month: 'long' }) : '';
+  const learned = !m ? `<p class="muted">Eigene Prognose: ${o.learning ? 'lernt gerade aus deinen Messwerten (einige Minuten).' : 'noch nicht gelernt. Startet, sobald alle Messwerte geladen sind.'}</p>`
+    : `<details><summary>Was die eigene Prognose gelernt hat</summary><ul class="fcu">
+      <li>Aus ${m.days} Tagen deiner Anlage, zuletzt ${dt(m.at)}.</li>
+      <li>Rückblickend im Schnitt ${num(m.err, 0)} % neben der echten Tagessumme.</li>
+      ${m.mbias != null ? `<li>Jahreszeit (${month}): ${Math.abs(m.mbias) < 3 ? 'kein Ausgleich nötig.' : `die reine Wetter-Rechnung lag früher ${num(Math.abs(m.mbias), 0)} % zu ${m.mbias > 0 ? 'hoch' : 'niedrig'}, wird ausgeglichen.`}</li>` : ''}
+      <li>${m.shade ? `Schatten bei ${m.shade} Sonnenständen erkannt.` : 'Kein nennenswerter Schatten.'}</li>
+      <li>${m.snow != null ? `Bei Schnee kommen etwa ${num(m.snow * 100, 0)} % der üblichen Erzeugung.` : 'Für Schnee noch zu wenige Beispiele.'}</li></ul></details>`;
+  const errs = [o.error && 'Eigene Prognose: ' + o.error, (i.fsError ?? i.error) && 'Forecast.Solar: ' + (i.fsError ?? i.error)].filter(Boolean).map(e => `<div class="warn">${esc(e)}</div>`).join('')
+    + (i.blockedUntil ? `<div class="muted">Forecast.Solar lässt wieder Abrufe zu ab ${time(i.blockedUntil)}.</div>` : '');
+  el.innerHTML = table + acc + errs + learned;
 }
 async function anlageCard(g) {
   try {
