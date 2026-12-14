@@ -100,6 +100,10 @@ test('Eigene Prognose: Archiv laden, lernen, Vorhersage in Viertelstunden, Korre
   assert.ok(Math.abs(fr[tom] - real) / real < 0.1, `morgen ${fr[tom]} statt ${real}`);
   // Korrektur: bisher nur 30 % → Rest des Tages wird gesenkt, vergangene Stunden bleiben
   assert.ok(i.corr < 0.9 && i.corr > 0.2, 'Korrektur ' + i.corr);
+  // Heute erwartet = bisher erzeugt + Rest des Tages
+  let soFar = 0; for (const [t, v] of pv) if (t >= Date.UTC(2026, 1, 9, 23) && t < Date.UTC(2026, 1, 10, 12)) soFar += v;
+  const rest = own.forRange(Date.UTC(2026, 1, 10, 12), Date.UTC(2026, 1, 10, 23), 'day')['2026-02-10'];
+  assert.ok(Math.abs(i.days[0].kwh - (soFar + rest)) < 0.01, `heute ${i.days[0].kwh} statt ${soFar + rest}`);
   // Nachts kein neues Lernen am selben Tag, kein Abruf vor Ablauf einer Stunde
   const n = calls.length; await own.tick(); assert.equal(calls.length, n);
   now += H + 60e3; await own.tick(); assert.equal(calls.length, n + 1, 'stündlicher Abruf ohne Archiv');
@@ -108,10 +112,10 @@ test('Eigene Prognose: Archiv laden, lernen, Vorhersage in Viertelstunden, Korre
   const h2 = calls.slice(n + 1).filter(u => u.includes('historical'));
   assert.equal(h2.length, 1); assert.match(h2[0], /start_date=2026-02-09&end_date=2026-02-09/);
   // Treffsicherheit: Morgen-Prognosen werden festgehalten und mit der echten Erzeugung verglichen
-  assert.ok(db.prepare("SELECT kwh FROM fc_day WHERE date='2026-02-10' AND src='own'").get(), 'Morgen-Prognose festgehalten');
+  assert.equal(db.prepare("SELECT kwh FROM fc_day WHERE date='2026-02-10'").get(), undefined, 'mittags wird keine Morgen-Prognose mehr festgehalten');
   db.exec('DELETE FROM fc_day');
   db.prepare("INSERT INTO fc_day VALUES('2026-02-01','own',5),('2026-02-01','fs',8)").run();
-  now = Date.UTC(2026, 1, 11, 9, 0);
+  now = Date.UTC(2026, 1, 11, 8, 0);
   let act = 0; for (const [t, v] of pv) if (localDate(t, TZ) === '2026-02-01') act += v;
   const acc = await own.accuracy();
   assert.equal(acc.own.days, 1); assert.ok(Math.abs(acc.own.pct - Math.round(Math.abs(5 - act) / act * 1000) / 10) < 0.11);

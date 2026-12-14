@@ -126,7 +126,7 @@ export function createOwnForecast(db, { tz, site, readPv, ready = () => true, fe
 
   // Morgens (ab 5 Uhr) je Quelle die erwartete Tagessumme festhalten, für den späteren Vergleich mit der echten Erzeugung.
   function snapshot(t = now()) {
-    if (localHour(t) < 5) return;
+    const hr = localHour(t); if (hr < 5 || hr >= 10) return; // nur eine echte Morgen-Prognose zählt (nicht erst am Abend festgehalten)
     const d = localDate(t, tz), a = dayStart(d, tz), b = dayStart(addDays(d, 1), tz);
     const ins = db.prepare('INSERT OR IGNORE INTO fc_day(date, src, kwh) VALUES(?,?,?)');
     const take = (table, src, minAt) => {
@@ -142,8 +142,8 @@ export function createOwnForecast(db, { tz, site, readPv, ready = () => true, fe
     const d = localDate(t, tz), a = dayStart(d, tz), h = floorHour(t), b = dayStart(addDays(d, 1), tz);
     const rows = db.prepare('SELECT t, w FROM forecast_own WHERE t>=? AND t<?').all(a, b);
     let pred = 0, day = 0; for (const r of rows) { day += r.w / 1000; if (r.t < h) pred += r.w / 1000; }
-    if (pred < 0.2 || day <= 0) { st.corr = { date: d, f: 1 }; return; }
     const pv = await readPv(a, h); let act = 0; for (const [k, v] of pv) if (k >= a && k < h) act += v;
+    if (pred < 0.2 || day <= 0) { st.corr = { date: d, f: 1, act }; return; }
     const r = Math.max(0.1, Math.min(2, act / pred)), w = pred / (pred + 0.3 * day);
     st.corr = { date: d, f: Math.round((1 + w * (r - 1)) * 1000) / 1000, act, pred };
   }
@@ -211,7 +211,11 @@ export function createOwnForecast(db, { tz, site, readPv, ready = () => true, fe
     for (let i = 0; i < 3; i++) {
       const d = addDays(today, i), a = dayStart(d, tz), b = dayStart(addDays(d, 1), tz);
       const rows = db.prepare('SELECT t, w FROM forecast_own WHERE t>=? AND t<?').all(a, b);
-      if (rows.length) res.push({ date: d, kwh: Math.round(rows.reduce((x, r) => x + r.w * corrFor(r.t), 0)) / 1000 });
+      if (!rows.length) continue;
+      // Heute: bisher wirklich erzeugt + Vorhersage für die restlichen Stunden (sonst stünde abends u. U. weniger da als schon erzeugt).
+      const c = i === 0 && st.corr?.date === d && st.corr.act != null ? st.corr : null, h = floorHour(now());
+      const kwh = rows.reduce((x, r) => x + (c && r.t < h ? 0 : r.w * corrFor(r.t) / 1000), c ? c.act : 0);
+      res.push({ date: d, kwh: Math.round(kwh * 1000) / 1000 });
     }
     return res;
   }

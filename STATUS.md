@@ -96,7 +96,7 @@ Updates holt SolarPilot selbst (Einstellungen → Update), kein Watchtower mehr.
 - Stale Async-Updates: Ansichten prüfen nach jedem `await` den `gen`-Zähler.
 
 ## Offene Fragen
-- 0.11.0 (eigene Prognose): Auf der NAS prüfen, ob Lernen klappt (Einstellungen → Anlage zeigt „gelernt aus … Tagen“) und wie die Treffsicherheit nach 2–3 Wochen im Vergleich zu Forecast.Solar aussieht. Dann eine Quelle entfernen.
+- 0.11.0 (eigene Prognose) läuft auf der NAS: echter Abruf und Lernen klappen (14.12. 17:17: gelernt aus 1645 Tagen, Rückblick 14 %, Schatten bei 11 Sonnenständen, Schnee-Faktor 54 %). Noch offen: wie die Treffsicherheit nach 2–3 Wochen im Vergleich zu Forecast.Solar aussieht. Dann eine Quelle entfernen.
 - Prognose (0.10.0) läuft auf der NAS: echter Abruf von Forecast.Solar klappt (12.12. 21:00, Handy-Screenshot: heute 3,1 kWh erwartet, 3,0 erzeugt). Anlagendaten sind vorläufig (Neigung 30° geschätzt), Nutzer prüft sie und ändert sie selbst im Reiter Anlage. Energiefluss am Handy größer: vom Nutzer gesehen.
 - Umstellung auf 0.5.0 erledigt (12.12., Watchtower-Container per Aufgabenplaner entfernt, Projekt mit neuem Compose ohne Watchtower läuft laut Nutzer). Erstes echtes Update über den Starter auf der NAS (0.5.0→0.6.0) per Knopf „Jetzt aktualisieren“ lief laut Nutzer (12.12.) in wenigen Sekunden durch. Der automatische Weg (alle 6 h) ist noch nicht beobachtet (Release war nur 7 min alt). Compose auf der NAS läuft seit 12.12. 15:40 ohne Geheimnisse, Login nach Abmelden funktioniert (Nutzer bestätigt). Release 0.5.0 von GitHub laden/prüfen/entpacken mit echtem Release getestet (aus der Cloud, nicht von der NAS).
 - Anschaffungskosten der Anlage noch nicht eingetragen (für Amortisation).
@@ -114,6 +114,7 @@ Updates holt SolarPilot selbst (Einstellungen → Update), kein Watchtower mehr.
 
 ## Sammelliste (gebündelt umsetzen, nicht einzeln pushen)
 - Erledigt im Code, kommt mit der nächsten Version: Update-Karte sucht beim Öffnen frisch nach einer neuen Version, wenn die letzte Suche älter als 10 min ist (vorher stand dort bis zu 6 h lang die alte „neueste Version“, Hinweis des Nutzers 14.12.).
+- Erledigt im Code, kommt mit der nächsten Version: Eigene Prognose „heute erwartet“ = bisher erzeugt + Rest des Tages (14.12. abends stand 1,2 kWh da, obwohl schon 1,8 erzeugt waren). Morgen-Prognose für die Treffsicherheit nur zwischen 5 und 10 Uhr festhalten (der 14.12. wurde abends festgehalten und zählt dadurch schief).
 
 ## Regeln des Nutzers
 SOLECTRUS (Name, Vergleiche, Links, „Ersatz für“) wird im Repo, in Release-Texten und in der Oberfläche nicht mehr erwähnt (Wunsch vom 12.12.). Neutral formulieren, nichts Abwertendes. Ausnahme: Org/Bucket/Messreihen des Nutzers dürfen in seinen gespeicherten Einstellungen so heißen, aber nie als Standardwert oder Beispiel im Repo. Die alte Git-Historie enthält den Namen noch (Umschreiben nur auf ausdrückliches Ja).
