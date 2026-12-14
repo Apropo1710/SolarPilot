@@ -228,7 +228,7 @@ async function viewHome() {
     $('#lg').innerHTML = legend(S);
     const t = r.totals, c = t.cost;
     const fcSum = fcs ? Object.values(fcs).reduce((a, v) => a + v, 0) : null;
-    $('#sums').innerHTML = tile('Erzeugung', num(t.pv), 'kWh') + (fcs ? tile('Prognose', num(fcSum), 'kWh', '#fde68a') : '') + tile('Verbrauch', num(t.house), 'kWh') + tile('Netzbezug', num(t.import), 'kWh') + tile('Einspeisung', num(t.export), 'kWh')
+    $('#sums').innerHTML = tile('Erzeugung', num(t.pv), 'kWh') + (fcs ? tile('Vorhergesagt', num(fcSum), 'kWh', '#fde68a') : '') + tile('Verbrauch', num(t.house), 'kWh') + tile('Netzbezug', num(t.import), 'kWh') + tile('Einspeisung', num(t.export), 'kWh')
       + tile('Autarkie', pct(t.house ? (t.house - t.import) / t.house * 100 : null)) + tile('Eigenverbrauch', pct(t.pv ? (t.pv - t.export) / t.pv * 100 : null))
       + (c ? tile('Netzkosten', eur(c.gridCost)) + tile('Grundpreis', eur(c.base)) + tile('Einspeisevergütung', eur(c.feedRevenue)) + tile('Ersparnis durch Eigenverbrauch', eur(c.saving)) : '');
     $('#msg').innerHTML = building(r) + (t.unpricedHours ? `<div class="warn">Für ${t.unpricedHours} Stunden gibt es keinen gültigen Preis, deshalb fehlen dort die Kosten. Preise unter „Einstellungen“ eintragen.</div>` : '');
@@ -275,7 +275,7 @@ function fcCard(i) {
   const link = `<a href="#preise" data-tab="anlage" class="fcl">Mehr → Einstellungen → Anlage</a>`;
   if (!i.configured) return `<div class="k">Prognose</div><div class="muted">Noch nicht eingerichtet. Unter ${link} Standort und Dachflächen eintragen, dann steht hier, wie viel Sonnenstrom heute und morgen zu erwarten ist.</div>`;
   const name = d => d === i.today ? 'Heute' : d === addDay(i.today, 1) ? 'Morgen' : new Date(d + 'T12:00').toLocaleDateString('de-DE', { weekday: 'long' });
-  const days = i.days.map(d => `<div class="fd"><div class="k">${name(d.date)} erwartet</div><div class="v" style="color:#fde68a">${num(d.kwh)} <small>kWh</small></div>${d.date === i.today && i.actualToday != null ? `<div class="muted">bisher erzeugt ${num(i.actualToday)} kWh</div>` : ''}</div>`).join('');
+  const days = i.days.map(d => `<div class="fd"><div class="k">${name(d.date)} erwartet</div><div class="v" style="color:#fde68a">${num(d.kwh)} <small>kWh</small></div>${d.date === i.today && i.actualToday != null ? `<div class="muted">${i.source === 'own' ? 'davon schon erzeugt' : 'bisher erzeugt'} ${num(i.actualToday)} kWh</div>` : ''}</div>`).join('');
   const own = i.source === 'own', o = i.own || {}, last = own ? o.lastOk : i.lastOk;
   const stand = last ? `Stand ${new Date(last).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })} Uhr` : 'noch kein Abruf';
   const fsT = (i.fsDays || []).filter(d => d.date === i.today || d.date === addDay(i.today, 1)).map(d => `${d.date === i.today ? 'heute' : 'morgen'} ${num(d.kwh)} kWh`).join(', ');
