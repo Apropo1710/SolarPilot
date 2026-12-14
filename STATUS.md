@@ -1,4 +1,4 @@
-# Status SolarPilot (Übergabe, Stand 14.12.2026 abends, Version 0.11.0)
+# Status SolarPilot (Übergabe, Stand 14.12.2026 abends, Version 0.11.1)
 
 Eigene Web-App ohne Abo. Läuft beim Nutzer (Andreas) auf der Synology DS218+ (192.168.178.27:8090), Daten aus der InfluxDB der Anlage. Alles funktioniert nach einem schweren Zwischenfall am 12.12. (siehe Lehren).
 
@@ -113,9 +113,10 @@ Updates holt SolarPilot selbst (Einstellungen → Update), kein Watchtower mehr.
 - 13.12. abends: In den Einstellungen waren Organisation UND Bucket leer (Screenshot des Nutzers), Live: „InfluxDB 400 … Please provide either orgID or org“, Bote-Skript: „bucket not found“. Ursache, warum die DB-Werte leer waren, ungeklärt (0.10.1 änderte an der Verbindung nichts). Sofort-Abhilfe: Einstellungen → Datenquelle, beide Felder von Hand eintragen. Patch: `ensureConn` in `influx.js` ergänzt fehlende Organisation/Bucket aus der InfluxDB (Bucket-Liste, einziges Nutzer-Bucket oder `solectrus`; höchstens 1 Versuch/min, nur im Speicher), leere gespeicherte Werte zählen als fehlend, sonst klare Meldung. Test `test/org.test.js`. Fester Name nur als Rückfall im Code für den Nutzer-Bucket (kein Hinweis auf andere Produkte).
 
 ## Sammelliste (gebündelt umsetzen, nicht einzeln pushen)
-- Erledigt im Code, kommt mit der nächsten Version: Update-Karte sucht beim Öffnen frisch nach einer neuen Version, wenn die letzte Suche älter als 10 min ist (vorher stand dort bis zu 6 h lang die alte „neueste Version“, Hinweis des Nutzers 14.12.).
-- Erledigt im Code, kommt mit der nächsten Version: Eigene Prognose „heute erwartet“ = bisher erzeugt + Rest des Tages (14.12. abends stand 1,2 kWh da, obwohl schon 1,8 erzeugt waren). Morgen-Prognose für die Treffsicherheit nur zwischen 5 und 10 Uhr festhalten (der 14.12. wurde abends festgehalten und zählt dadurch schief).
-- Erledigt im Code, kommt mit der nächsten Version: Jahreszeit-Ausgleich je Kalendermonat (`model.months`, zum Wert 1 gezogen wie 10 kWh, 0,3–1,5; `mbias` = Abweichung ohne Ausgleich in %), Reiter Anlage nennt ihn für den laufenden Monat. Alte Modelle ohne `months` werden automatisch neu gelernt. Anlass: Nutzer fand 4,8 kWh für den 15.12. sehr optimistisch (Forecast.Solar 2,9). Lasttest: RSS-Spitze 123 MB, Event-Loop max. 112 ms.
+- (leer; die drei Punkte unten sind mit 0.11.1 am 14.12. freigegeben, Nutzer: „Mach“)
+- In 0.11.1: Update-Karte sucht beim Öffnen frisch nach einer neuen Version, wenn die letzte Suche älter als 10 min ist (vorher stand dort bis zu 6 h lang die alte „neueste Version“, Hinweis des Nutzers 14.12.).
+- In 0.11.1: Eigene Prognose „heute erwartet“ = bisher erzeugt + Rest des Tages (14.12. abends stand 1,2 kWh da, obwohl schon 1,8 erzeugt waren). Morgen-Prognose für die Treffsicherheit nur zwischen 5 und 10 Uhr festhalten (der 14.12. wurde abends festgehalten und zählt dadurch schief).
+- In 0.11.1: Jahreszeit-Ausgleich je Kalendermonat (`model.months`, zum Wert 1 gezogen wie 10 kWh, 0,3–1,5; `mbias` = Abweichung ohne Ausgleich in %), Reiter Anlage nennt ihn für den laufenden Monat. Alte Modelle ohne `months` werden automatisch neu gelernt. Anlass: Nutzer fand 4,8 kWh für den 15.12. sehr optimistisch (Forecast.Solar 2,9). Lasttest: RSS-Spitze 123 MB, Event-Loop max. 112 ms.
 
 ## Regeln des Nutzers
 SOLECTRUS (Name, Vergleiche, Links, „Ersatz für“) wird im Repo, in Release-Texten und in der Oberfläche nicht mehr erwähnt (Wunsch vom 12.12.). Neutral formulieren, nichts Abwertendes. Ausnahme: Org/Bucket/Messreihen des Nutzers dürfen in seinen gespeicherten Einstellungen so heißen, aber nie als Standardwert oder Beispiel im Repo. Die alte Git-Historie enthält den Namen noch (Umschreiben nur auf ausdrückliches Ja).
