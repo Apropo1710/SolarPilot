@@ -685,7 +685,7 @@ async function updateCard(g) {
   try {
     let u = await api('/update'); if (g !== gen) return; renderUpdate(u);
     // Gespeichertes Ergebnis kann Stunden alt sein: beim Öffnen gleich frisch nachsehen (höchstens alle 10 Minuten).
-    if (u.enabled && Date.now() - (u.lastCheck || 0) > 10 * 60e3) { u = await api('/update', { method: 'POST', body: { action: 'check' } }); if (g === gen) renderUpdate(u); }
+    if (u.enabled && !(Date.now() - Date.parse(u.lastCheck || 0) < 10 * 60e3)) { u = await api('/update', { method: 'POST', body: { action: 'check' } }); if (g === gen) renderUpdate(u); }
   }
   catch (x) { if (g === gen && $('#upd')) $('#upd').innerHTML = `<div class="k">Update</div><div class="err">${esc(x.message)}</div>`; }
 }
