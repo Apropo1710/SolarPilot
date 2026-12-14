@@ -530,10 +530,15 @@ function renderFcStatus(i) {
   const o = i.own || {}, m = o.model, fsD = i.fsDays || [], owD = o.days || [];
   const dates = [...new Set([...owD, ...fsD].map(d => d.date))].sort().slice(0, 3);
   const name = d => d === i.today ? 'Heute' : d === addDay(i.today, 1) ? 'Morgen' : new Date(d + 'T12:00').toLocaleDateString('de-DE', { weekday: 'long' });
-  const val = (list, d) => { const x = list.find(y => y.date === d); return x ? num(x.kwh) + ' kWh' : '–'; };
-  const time = t => t ? new Date(t).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }) + ' Uhr' : '–';
-  const table = dates.length ? `<table class="fct"><tr><th></th><th>Eigene</th><th>Forecast.Solar</th></tr>${dates.map(d => `<tr><td>${name(d)}</td><td>${val(owD, d)}</td><td>${val(fsD, d)}</td></tr>`).join('')}<tr class="muted"><td>Abgerufen</td><td>${time(o.lastOk)}</td><td>${time(i.fsLastOk ?? i.lastOk)}</td></tr></table>` : '';
-  const a = i.acc || {}, acc = a.own || a.fs ? `<p><b>Treffsicherheit</b> (letzte 30 Tage, kleiner ist besser): ${[a.own && `eigene ${num(a.own.pct, 0)} %`, a.fs && `Forecast.Solar ${num(a.fs.pct, 0)} %`].filter(Boolean).join(' · ')}</p>` : '<p class="muted">Treffsicherheit: wird ab morgen früh gesammelt.</p>';
+  const val = (list, d) => { const x = list.find(y => y.date === d); return x ? num(x.kwh) : '–'; };
+  const time = t => t ? new Date(t).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }) : '–';
+  const kwh = v => v == null ? '–' : num(v);
+  const table = dates.length ? `<table class="fct"><tr><th>kWh</th><th>Eigene</th><th>Forecast.Solar</th><th>Echt</th></tr>${dates.map(d => `<tr><td>${name(d)}</td><td>${val(owD, d)}</td><td>${val(fsD, d)}</td><td>${d === i.today && i.actualToday != null ? kwh(i.actualToday) + '<small class="muted"> bis jetzt</small>' : ''}</td></tr>`).join('')}<tr class="muted"><td>Abruf</td><td>${time(o.lastOk)}</td><td>${time(i.fsLastOk ?? i.lastOk)}</td><td></td></tr></table>` : '';
+  const a = i.acc || {}, hist = a.hist || [];
+  // Vergleich der letzten Tage: Morgen-Prognose (5–10 Uhr) je Quelle neben dem echten Ertrag, die nähere grün.
+  const hit = (x, k) => x[k] != null && ['own', 'fs'].every(q => q === k || x[q] == null || Math.abs(x[k] - x.act) <= Math.abs(x[q] - x.act)) ? ' class="ok"' : '';
+  const histT = hist.length ? `<table class="fct"><tr><th>Bisher</th><th>Eigene</th><th>Forecast.Solar</th><th>Echt</th></tr>${hist.map(x => `<tr><td>${new Date(x.date + 'T12:00').toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'numeric' }).replace('.,', '')}</td><td${hit(x, 'own')}>${kwh(x.own)}</td><td${hit(x, 'fs')}>${kwh(x.fs)}</td><td>${kwh(x.act)}</td></tr>`).join('')}</table><p class="muted" style="margin-top:0">Alle Werte in kWh. Prognose jeweils vom Morgen des Tages, grün = näher am echten Ertrag.</p>` : '';
+  const acc = a.own || a.fs ? `${histT}<p><b>Treffsicherheit</b> (letzte 30 Tage, kleiner ist besser): ${[a.own && `eigene ${num(a.own.pct, 0)} %`, a.fs && `Forecast.Solar ${num(a.fs.pct, 0)} %`].filter(Boolean).join(' · ')}</p>` : '<p class="muted">Vergleich mit dem echten Ertrag: wird ab morgen früh gesammelt.</p>';
   const month = m?.month ? new Date(2000, m.month - 1, 1).toLocaleDateString('de-DE', { month: 'long' }) : '';
   const learned = !m ? `<p class="muted">Eigene Prognose: ${o.learning ? 'lernt gerade aus deinen Messwerten (einige Minuten).' : 'noch nicht gelernt. Startet, sobald alle Messwerte geladen sind.'}</p>`
     : `<details><summary>Was die eigene Prognose gelernt hat</summary><ul class="fcu">

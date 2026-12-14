@@ -154,7 +154,7 @@ export function createOwnForecast(db, { tz, site, readPv, ready = () => true, fe
     if (st.acc && now() - st.accAt < 10 * 60e3) return st.acc;
     const today = localDate(now(), tz), first = addDays(today, -30);
     const rows = db.prepare('SELECT date, src, kwh FROM fc_day WHERE date>=? AND date<?').all(first, today);
-    const out = {};
+    const out = { hist: [] };
     if (rows.length) {
       const pv = await readPv(dayStart(first, tz), dayStart(today, tz)), act = new Map();
       for (const [t, v] of pv) { const d = localDate(t, tz); act.set(d, (act.get(d) || 0) + v); }
@@ -163,6 +163,9 @@ export function createOwnForecast(db, { tz, site, readPv, ready = () => true, fe
         for (const r of rows) if (r.src === src && act.has(r.date)) { e += Math.abs(r.kwh - act.get(r.date)); s += act.get(r.date); n++; }
         if (n && s > 0) out[src] = { days: n, pct: Math.round(e / s * 1000) / 10 };
       }
+      // Die letzten 7 Tage einzeln: Morgen-Prognose je Quelle und was wirklich kam.
+      const by = new Map(); for (const r of rows) { const x = by.get(r.date) || { date: r.date }; x[r.src] = r.kwh; by.set(r.date, x); }
+      out.hist = [...by.values()].filter(x => act.has(x.date)).sort((a, b) => (a.date < b.date ? 1 : -1)).slice(0, 7).map(x => ({ ...x, act: Math.round(act.get(x.date) * 1000) / 1000 }));
     }
     st.acc = out; st.accAt = now();
     return out;

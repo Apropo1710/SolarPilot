@@ -85,4 +85,4 @@ nav a.mm,#mmenu{display:none}
 @keyframes fd{to{stroke-dashoffset:-110}}.fl{opacity:.2}.fl.on{opacity:1;stroke-dasharray:2 9;animation:fd var(--d) linear infinite}
 .srt{display:flex;align-items:center;gap:10px;margin:0 0 8px}.srt select{width:auto;flex:1;max-width:320px}
 
-.fct{border-collapse:collapse;margin:4px 0 8px}.fct th,.fct td{padding:4px 14px 4px 0;text-align:left}.fct th{font-weight:500;color:var(--m);font-size:13px}.fct td:nth-child(2){color:#fde68a}.fct tr.muted td{color:var(--m);font-size:13px}.fcu{margin:6px 0;padding-left:18px}.fcu li{margin:3px 0}#aSt summary,#upd summary,.card>details>summary{cursor:pointer;margin:6px 0}
+.fct{border-collapse:collapse;margin:4px 0 8px}.fct th,.fct td{padding:5px 10px 5px 0;text-align:left;white-space:nowrap}.fct th{font-weight:500;color:var(--m);font-size:13px}.fct td:nth-child(2){color:#fde68a}.fct td.ok{color:var(--bat)}.fct td:nth-child(4){color:var(--pv)}.fct tr.muted td{color:var(--m);font-size:13px}.fcu{margin:6px 0;padding-left:18px}.fcu li{margin:3px 0}#aSt summary,#upd summary,.card>details>summary{cursor:pointer;margin:6px 0}
