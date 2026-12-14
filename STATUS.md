@@ -113,7 +113,7 @@ Updates holt SolarPilot selbst (Einstellungen → Update), kein Watchtower mehr.
 - 13.12. abends: In den Einstellungen waren Organisation UND Bucket leer (Screenshot des Nutzers), Live: „InfluxDB 400 … Please provide either orgID or org“, Bote-Skript: „bucket not found“. Ursache, warum die DB-Werte leer waren, ungeklärt (0.10.1 änderte an der Verbindung nichts). Sofort-Abhilfe: Einstellungen → Datenquelle, beide Felder von Hand eintragen. Patch: `ensureConn` in `influx.js` ergänzt fehlende Organisation/Bucket aus der InfluxDB (Bucket-Liste, einziges Nutzer-Bucket oder `solectrus`; höchstens 1 Versuch/min, nur im Speicher), leere gespeicherte Werte zählen als fehlend, sonst klare Meldung. Test `test/org.test.js`. Fester Name nur als Rückfall im Code für den Nutzer-Bucket (kein Hinweis auf andere Produkte).
 
 ## Sammelliste (gebündelt umsetzen, nicht einzeln pushen)
-- (leer)
+- Erledigt im Code, kommt mit der nächsten Version: Update-Karte sucht beim Öffnen frisch nach einer neuen Version, wenn die letzte Suche älter als 10 min ist (vorher stand dort bis zu 6 h lang die alte „neueste Version“, Hinweis des Nutzers 14.12.).
 
 ## Regeln des Nutzers
 SOLECTRUS (Name, Vergleiche, Links, „Ersatz für“) wird im Repo, in Release-Texten und in der Oberfläche nicht mehr erwähnt (Wunsch vom 12.12.). Neutral formulieren, nichts Abwertendes. Ausnahme: Org/Bucket/Messreihen des Nutzers dürfen in seinen gespeicherten Einstellungen so heißen, aber nie als Standardwert oder Beispiel im Repo. Die alte Git-Historie enthält den Namen noch (Umschreiben nur auf ausdrückliches Ja).

@@ -682,7 +682,11 @@ async function pickDatapoint(tr) {
 // ---------- Update (Einstellungen) ----------
 const dt = s => s ? new Date(s).toLocaleString('de-DE', { day: 'numeric', month: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : 'noch nie';
 async function updateCard(g) {
-  try { const u = await api('/update'); if (g === gen) renderUpdate(u); }
+  try {
+    let u = await api('/update'); if (g !== gen) return; renderUpdate(u);
+    // Gespeichertes Ergebnis kann Stunden alt sein: beim Öffnen gleich frisch nachsehen (höchstens alle 10 Minuten).
+    if (u.enabled && Date.now() - (u.lastCheck || 0) > 10 * 60e3) { u = await api('/update', { method: 'POST', body: { action: 'check' } }); if (g === gen) renderUpdate(u); }
+  }
   catch (x) { if (g === gen && $('#upd')) $('#upd').innerHTML = `<div class="k">Update</div><div class="err">${esc(x.message)}</div>`; }
 }
 function renderUpdate(u) {
