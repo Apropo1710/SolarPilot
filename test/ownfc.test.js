@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
-import { sunPos, features, fit, predict, binOf } from '../src/sun.js';
+import { sunPos, features, fit, predict, binOf, S } from '../src/sun.js';
 import { createOwnForecast } from '../src/ownfc.js';
 import { localDate } from '../src/calc.js';
 
@@ -29,7 +29,8 @@ function weather(t, dur = H) {
 const shaded = (el, az) => el < 15 && az < -40;
 function truth(t) {
   const w = weather(t), f = features(t, H, w, site);
-  let p = (shaded(f.el, f.az) ? 0.2 : 0.85) * f.D + 0.9 * f.F;
+  const dark = [10, 11, 0, 1].includes(new Date(t).getUTCMonth()) && rnd(Math.floor(t / (6 * H))) > 0.7; // trüber Wintertag: dunkler als vorhergesagt
+  let p = (shaded(f.el, f.az) ? 0.2 : 0.85) * f.D + (dark ? 0.4 : 0.9) * f.F;
   if (w.snow) p *= 0.1;
   if (new Date(t).getUTCMonth() === 11) p *= 0.6; // Dezember: Dunst/Hochnebel, den die Vorhersage nicht kennt
   return Math.min(p, 4);
@@ -40,23 +41,31 @@ test('Lernen: Schatten, Streulicht, Schnee und Obergrenze werden erkannt', () =>
   for (let t = Date.UTC(2025, 0, 1); t < Date.UTC(2026, 0, 1); t += H) {
     const w = weather(t), f = features(t, H, w, site);
     if (f.D + f.F < 0.001 && f.el < -5) continue;
-    rows.push(t, f.D, f.F, f.bin, w.snow, truth(t) * (1 + 0.1 * (rnd(t / H) - 0.5)));
+    rows.push(t, f.D, f.F, f.bin, w.snow, truth(t) * (1 + 0.1 * (rnd(t / H) - 0.5)), f.cls);
   }
   const m = fit(Float64Array.from(rows), { dayOf: t => localDate(t, TZ) });
   assert.ok(Math.abs(m.a - 0.85) < 0.12, 'a ' + m.a);
-  assert.ok(Math.abs(m.b - 0.9) < 0.12, 'b ' + m.b);
+  assert.ok(m.bc[2 * 5 + 1] > 0.8 && m.bc[2 * 5 + 1] < 1, 'Streulicht Sommer trüb ' + m.bc[11]);
+  assert.ok(m.bc[0 * 5 + 1] < 0.6, 'Streulicht Winter trüb ' + m.bc[1]);
   assert.ok(m.snow < 0.2, 'Schnee ' + m.snow);
   assert.ok(m.pmax >= 4 && m.pmax < 4.6, 'Obergrenze ' + m.pmax);
   const sh = m.bins[binOf(7, -100)], free = m.bins[binOf(40, 0)];
   assert.ok(sh < 0.45, 'Schatten erkannt: ' + sh);
   assert.ok(Math.abs(free - 0.85) < 0.1, 'frei: ' + free);
   assert.ok(m.err < 6, 'Rückblick-Abweichung ' + m.err);
-  assert.ok(m.months[12] < 0.9 && m.mbias[12] > 10, `Dezember-Ausgleich ${m.months[12]}, vorher ${m.mbias[12]} % zu hoch`);
+  assert.ok(m.mbias[12] != null && m.months[12] < 0.95, `Dezember-Ausgleich ${m.months[12]}`);
   assert.ok(Math.abs(m.months[6] - 1) < 0.08, 'Juni ' + m.months[6]);
   let pq = 0, pp = 0; // Dezember insgesamt: Rechnung trifft die Wirklichkeit
-  for (let i = 0; i < rows.length; i += 6) if (new Date(rows[i]).getUTCMonth() === 11) { pq += predict(m, { D: rows[i + 1], F: rows[i + 2], bin: rows[i + 3] }, rows[i + 4], 12); pp += rows[i + 5]; }
+  const fo = i => ({ D: rows[i + 1], F: rows[i + 2], bin: rows[i + 3], cls: rows[i + 6] });
+  for (let i = 0; i < rows.length; i += S) if (new Date(rows[i]).getUTCMonth() === 11) { pq += predict(m, fo(i), rows[i + 4], 12); pp += rows[i + 5]; }
   assert.ok(Math.abs(pq / pp - 1) < 0.05, 'Dezember ' + pq / pp);
-  assert.equal(predict(m, { D: 100, F: 0, bin: binOf(40, 0) }), m.pmax);
+  // Trübe Wintertage einzeln: Rechnung liegt nahe an der Wirklichkeit (vorher mit einem Streulicht-Wert fürs ganze Jahr deutlich zu hoch)
+  const day = new Map();
+  for (let i = 0; i < rows.length; i += S) { const d = localDate(rows[i], TZ); if (!['01', '02', '11'].includes(d.slice(5, 7)) || rows[i + 4]) continue; const x = day.get(d) || [0, 0]; x[0] += predict(m, fo(i), 0, Number(d.slice(5, 7))); x[1] += rows[i + 5]; day.set(d, x); }
+  const dk = [...day.values()].filter(x => x[0] > 0 && x[1] / x[0] < 0.75);
+  let e = 0, sa = 0; for (const x of day.values()) { e += Math.abs(x[0] - x[1]); sa += x[1]; }
+  assert.ok(e / sa < 0.12, 'Wintertage Abweichung ' + e / sa + ', davon stark zu hoch: ' + dk.length);
+  assert.equal(predict(m, { D: 100, F: 0, bin: binOf(40, 0), cls: 14 }), m.pmax);
   assert.equal(fit(new Float64Array(60)), null, 'zu wenig Daten');
 });
 

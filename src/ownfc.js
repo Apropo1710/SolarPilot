@@ -4,7 +4,7 @@
 //   (Schatten je Sonnenstand, Streulicht bei trübem Wetter, Schnee). Einmal beim ersten Start, danach jede Nacht.
 // - Treffsicherheit: Morgens wird je Quelle die erwartete Tagessumme festgehalten und später mit der echten Erzeugung verglichen.
 import { localDate, dayStart, addDays } from './calc.js';
-import { features, predict, fit, binOf } from './sun.js';
+import { features, predict, fit, binOf, S } from './sun.js';
 
 const H = 36e5, Q = 9e5;
 const floorHour = t => Math.floor(t / H) * H;
@@ -73,7 +73,7 @@ export function createOwnForecast(db, { tz, site, readPv, ready = () => true, fe
     const span = db.prepare('SELECT MIN(t) a, MAX(t) b, COUNT(*) n FROM wx').get();
     if (!span.n) throw new Error('Keine Wetterdaten aus dem Archiv');
     // In Monats-Stücken mit kurzer Pause: wenig Speicher, und der Server bleibt währenddessen erreichbar.
-    const rows = new Float64Array(span.n * 6), q = db.prepare('SELECT t, ghi, dni, dhi, snow FROM wx WHERE t>=? AND t<? ORDER BY t');
+    const rows = new Float64Array(span.n * S), q = db.prepare('SELECT t, ghi, dni, dhi, snow FROM wx WHERE t>=? AND t<? ORDER BY t');
     const STEP = 31 * 24 * H; let n = 0;
     for (let a = span.a; a <= span.b; a += STEP) {
       const pv = await readPv(a, a + STEP); // Map Stunde → kW
@@ -82,12 +82,12 @@ export function createOwnForecast(db, { tz, site, readPv, ready = () => true, fe
       for (const w of q.all(a, a + STEP)) {
         const P = pv.get(w.t); if (P == null) continue;
         if (w.snow < 0.02 && (dayKwh.get(localDate(w.t, tz)) || 0) < 0.05) continue;
-        const f = features(w.t, H, w, s), o = n * 6;
-        rows[o] = w.t; rows[o + 1] = f.D; rows[o + 2] = f.F; rows[o + 3] = f.bin; rows[o + 4] = w.snow; rows[o + 5] = Math.max(0, P); n++;
+        const f = features(w.t, H, w, s), o = n * S;
+        rows[o] = w.t; rows[o + 1] = f.D; rows[o + 2] = f.F; rows[o + 3] = f.bin; rows[o + 4] = w.snow; rows[o + 5] = Math.max(0, P); rows[o + 6] = f.cls; n++;
       }
       await new Promise(r => setImmediate(r));
     }
-    const m = fit(rows.subarray(0, n * 6), { dayOf: t => localDate(t, tz) });
+    const m = fit(rows.subarray(0, n * S), { dayOf: t => localDate(t, tz) });
     if (!m) throw new Error('Noch zu wenig gemeinsame Daten zum Lernen (mindestens etwa 20 Tage)');
     m.at = now(); m.from = span.a; m.planes = JSON.stringify(s.planes);
     model = m; set('own_model', JSON.stringify(m)); version++;
@@ -175,7 +175,7 @@ export function createOwnForecast(db, { tz, site, readPv, ready = () => true, fe
   // Lernen: einmal, sobald die Historie in SolarPilot fertig ist, danach jede Nacht ab 2 Uhr (bei Fehler frühestens nach 1 h neu).
   function learnDue(t = now()) {
     if (!okSite() || !ready() || t < st.blockedUntil || t - st.learnTry < H) return false;
-    if (!model || !model.months || model.planes !== JSON.stringify(site().planes)) return true; // ohne Jahreszeit-Ausgleich (vor 0.11.1): neu lernen
+    if (!model || !model.months || !model.bc || model.planes !== JSON.stringify(site().planes)) return true; // ohne Jahreszeit-Ausgleich (vor 0.11.1): neu lernen
     return localDate(model.at, tz) !== localDate(t, tz) && localHour(t) >= 2;
   }
   const fetchDue = (t = now()) => !!okSite() && t >= st.blockedUntil && t - st.lastOk >= H && t - st.lastTry >= 10 * 60e3;

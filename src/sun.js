@@ -32,7 +32,17 @@ export function features(t, dur, w, site) {
     D += p.kwp * dni * c / pos.length / 1000;
     F += p.kwp * (dhi * (1 + cb) / 2 + ghi * 0.2 * (1 - cb) / 2) / 1000; // Streulicht gleichmäßig + etwas Bodenreflexion
   }
-  return { D, F, el: mid.el, az: mid.az, bin: binOf(mid.el, mid.az) };
+  return { D, F, el: mid.el, az: mid.az, bin: binOf(mid.el, mid.az), cls: clsOf(t + dur / 2, mid.el, ghi) };
+}
+
+// Streulicht-Klasse = Jahreszeit (0 Winter Nov–Feb, 1 Übergang, 2 Sommer Mai–Aug) × Wolkendicke (5 Stufen nach dem
+// Verhältnis vorhergesagte Einstrahlung zu wolkenlosem Himmel). Bei sehr tiefer Sonne zählt die mittlere Stufe.
+const SEASON = [0, 0, 1, 1, 2, 2, 2, 2, 1, 1, 0, 0];
+export function clsOf(t, el, ghi) {
+  const se = Math.sin(el * RAD), season = SEASON[new Date(t).getUTCMonth()];
+  if (se < 0.05) return season * 5 + 2;
+  const clear = 1098 * se * Math.exp(-0.057 / se); // wolkenloser Himmel (einfache Formel)
+  return season * 5 + Math.max(0, Math.min(4, Math.floor(ghi / clear * 5)));
 }
 
 // Schatten-Raster: Sonnenrichtung in 10-Grad-, Sonnenhöhe in 5-Grad-Schritten.
@@ -41,23 +51,25 @@ export const SNOW_M = 0.02; // ab 2 cm Schnee am Boden gilt eine Stunde als „S
 
 // Vorhersage in kW für einen Abschnitt. Ohne gelerntes Modell: übliche Verluste (Faktor 0,8).
 export function predict(m, f, snow = 0, month = 0) {
-  const a = m ? (m.bins[f.bin] ?? m.a) : 0.8, b = m ? m.b : 0.8;
+  const a = m ? (m.bins[f.bin] ?? m.a) : 0.8, b = m ? (m.bc?.[f.cls] ?? m.b) : 0.8;
   let p = (a * f.D + b * f.F) * (m?.months?.[month] ?? 1);
   if (m && snow >= SNOW_M && m.snow != null) p *= m.snow;
   return Math.max(0, m?.pmax ? Math.min(p, m.pmax) : p);
 }
 
-// Lernen. rows: Float64Array mit je 6 Werten pro Stunde [t, D, F, bin, Schnee in m, gemessene Erzeugung in kW].
+// Lernen. rows: Float64Array mit je S Werten pro Stunde [t, D, F, Sonnenstand-Feld, Schnee in m, gemessene Erzeugung in kW, Streulicht-Klasse].
 // 1. Grundwerte a (Sonne direkt) und b (Streulicht) über alle schneefreien Stunden (kleinste Quadrate).
-// 2. Je Sonnenstand ein eigener Wert für a (erkennt Schatten), bei wenigen Daten zum Grundwert hingezogen.
-// 3. Schnee-Faktor und Obergrenze (Wechselrichter, Einspeisegrenze) aus den Messwerten.
+// 2. Je Sonnenstand ein eigenes a (erkennt Schatten) und je Jahreszeit/Wolkendicke ein eigenes b (trübe Wintertage),
+//    abwechselnd zweimal, jeweils zum Grundwert hingezogen, wenn es wenig Daten gibt.
+// 3. Monats-Ausgleich, Schnee-Faktor und Obergrenze (Wechselrichter, Einspeisegrenze) aus den Messwerten.
 // 4. Rückblick: mittlere Abweichung der Tagessummen in Prozent.
+export const S = 7;
 export function fit(rows, { dayOf } = {}) {
-  const N = rows.length / 6;
-  let dd = 0, df = 0, ff = 0, dp = 0, fp = 0, n = 0, pmax = 0;
+  const N = rows.length / S;
+  let dd = 0, df = 0, ff = 0, dp = 0, fp = 0, n = 0;
   const peaks = [];
   for (let i = 0; i < N; i++) {
-    const o = i * 6, D = rows[o + 1], F = rows[o + 2], s = rows[o + 4], P = rows[o + 5];
+    const o = i * S, D = rows[o + 1], F = rows[o + 2], s = rows[o + 4], P = rows[o + 5];
     if (P > 0) peaks.push(P);
     if (s >= SNOW_M || D + F < 0.01) continue;
     dd += D * D; df += D * F; ff += F * F; dp += D * P; fp += F * P; n++;
@@ -67,38 +79,36 @@ export function fit(rows, { dayOf } = {}) {
   let a = (dp * ff - fp * df) / det, b = (fp * dd - dp * df) / det;
   if (b < 0) { b = 0; a = dp / dd; } else if (a < 0) { a = 0; b = fp / ff; }
   peaks.sort((x, y) => x - y);
-  pmax = peaks.length ? peaks[Math.floor((peaks.length - 1) * 0.999)] * 1.05 : 0;
+  const pmax = peaks.length ? peaks[Math.floor((peaks.length - 1) * 0.999)] * 1.05 : 0;
+  peaks.length = 0;
 
-  const sd = new Float64Array(648), sp = new Float64Array(648), sn = new Float64Array(648);
-  for (let i = 0; i < N; i++) {
-    const o = i * 6, D = rows[o + 1], F = rows[o + 2], s = rows[o + 4], P = rows[o + 5];
-    if (s >= SNOW_M || D < 0.005) continue;
-    sd[rows[o + 3]] += D * D; sp[rows[o + 3]] += D * (P - b * F); sn[rows[o + 3]]++;
+  const m = { a, b, bins: {}, bc: {}, pmax, snow: null };
+  // Ein Faktor je Gruppe (Sonnenstand-Feld bzw. Streulicht-Klasse), der Rest der Rechnung bleibt fest; Grundwert zählt wie 10 Stunden der Gruppe.
+  const group = (slot, nG, feat, base, other) => {
+    const sx = new Float64Array(nG), sy = new Float64Array(nG), sn = new Float64Array(nG), out = {};
+    for (let i = 0; i < N; i++) {
+      const o = i * S, x = rows[o + feat]; if (rows[o + 4] >= SNOW_M || x < 0.005) continue;
+      const g = rows[o + slot]; sx[g] += x * x; sy[g] += x * (rows[o + 5] - other(o)); sn[g]++;
+    }
+    for (let g = 0; g < nG; g++) if (sx[g] > 0) { const k = 10 * sx[g] / sn[g]; out[g] = Math.round(Math.max(0, Math.min(2 * base, (sy[g] + k * base) / (sx[g] + k))) * 1e4) / 1e4; }
+    return out;
+  };
+  for (let it = 0; it < 2; it++) {
+    m.bins = group(3, 648, 1, a, o => (m.bc[rows[o + 6]] ?? b) * rows[o + 2]);
+    m.bc = group(6, 15, 2, b, o => (m.bins[rows[o + 3]] ?? a) * rows[o + 1]);
   }
-  const bins = {};
-  for (let i = 0; i < 648; i++) if (sd[i] > 0) {
-    const k = 10 * sd[i] / sn[i]; // Grundwert zählt wie 10 Stunden dieses Sonnenstands: bei wenigen Daten bleibt er nah am Grundwert
-    const v = (sp[i] + k * a) / (sd[i] + k);
-    bins[i] = Math.round(Math.max(0, Math.min(2 * a, v)) * 1e4) / 1e4;
-  }
-  const m = { a, b, bins, pmax, snow: null };
+  const fOf = o => ({ D: rows[o + 1], F: rows[o + 2], bin: rows[o + 3], cls: rows[o + 6] });
   let sP = 0, sQ = 0;
-  for (let i = 0; i < N; i++) {
-    const o = i * 6;
-    if (rows[o + 4] < SNOW_M) continue;
-    const q = predict(m, { D: rows[o + 1], F: rows[o + 2], bin: rows[o + 3] }, 0);
-    sQ += q; sP += rows[o + 5];
-  }
+  for (let i = 0; i < N; i++) { const o = i * S; if (rows[o + 4] < SNOW_M) continue; sQ += predict(m, fOf(o), 0); sP += rows[o + 5]; }
   if (sQ >= 5) m.snow = Math.round(Math.max(0, Math.min(1, sP / sQ)) * 1000) / 1000;
 
   if (dayOf) {
-    // Jahreszeit-Ausgleich: je Kalendermonat, wie viel im Schnitt wirklich kam (Winterdunst, Hochnebel, Reif …),
-    // zum Wert 1 hingezogen (zählt wie 10 kWh), damit Monate mit wenig Ertrag nicht überreagieren.
+    // Jahreszeit-Ausgleich: je Kalendermonat, wie viel im Schnitt wirklich kam, zum Wert 1 hingezogen (zählt wie 10 kWh).
     const mp = new Float64Array(13), mq = new Float64Array(13);
     for (let i = 0; i < N; i++) {
-      const o = i * 6; if (rows[o + 4] >= SNOW_M) continue;
+      const o = i * S; if (rows[o + 4] >= SNOW_M) continue;
       const mo = Number(dayOf(rows[o]).slice(5, 7));
-      mq[mo] += predict(m, { D: rows[o + 1], F: rows[o + 2], bin: rows[o + 3] }, 0); mp[mo] += rows[o + 5];
+      mq[mo] += predict(m, fOf(o), 0); mp[mo] += rows[o + 5];
     }
     m.months = {}; m.mbias = {};
     for (let mo = 1; mo <= 12; mo++) if (mq[mo] > 0) {
@@ -108,8 +118,8 @@ export function fit(rows, { dayOf } = {}) {
     // Rückblick über die Lerndaten: Tagessummen gemessen gegen berechnet.
     const day = new Map();
     for (let i = 0; i < N; i++) {
-      const o = i * 6, d = dayOf(rows[o]);
-      const q = predict(m, { D: rows[o + 1], F: rows[o + 2], bin: rows[o + 3] }, rows[o + 4], Number(d.slice(5, 7)));
+      const o = i * S, d = dayOf(rows[o]);
+      const q = predict(m, fOf(o), rows[o + 4], Number(d.slice(5, 7)));
       const x = day.get(d) || [0, 0, 0]; x[0] += q; x[1] += rows[o + 5]; x[2]++; day.set(d, x);
     }
     let err = 0, act = 0, days = 0;
