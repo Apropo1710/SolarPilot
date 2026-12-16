@@ -213,7 +213,9 @@ export function createApp(cfg, { fetchHours = influx.hourly, fetchLast = influx.
       if (!['day', 'week', 'month', 'year', 'all', 'custom'].includes(range)) return send(res, 400, { error: 'Zeitraum ungültig' });
       const d = await rangeData(range, date, null, to);
       const a = dayStart(d.from, cfg.tz), b = dayStart(d.to, cfg.tz);
-      return send(res, 200, { ...d, forecast: range === 'all' ? null : own.has() ? own.forRange(a, b, d.gran) : fc.forRange(a, b, d.gran) });
+      // Heute im Tagesdiagramm: dieselbe Zahl wie in der Prognose-Karte (schon erzeugt + Vorhersage für den Rest).
+      const today = localDate(Date.now(), cfg.tz), expectedToday = range === 'day' && d.from === today && own.has() ? own.days().find(x => x.date === today)?.kwh ?? null : null;
+      return send(res, 200, { ...d, expectedToday, forecast: range === 'all' ? null : own.has() ? own.forRange(a, b, d.gran) : fc.forRange(a, b, d.gran) });
     }
     if (p === '/api/forecast' && m === 'GET') {
       const i = fc.info(), o = own.info(), today = localDate(Date.now(), cfg.tz);

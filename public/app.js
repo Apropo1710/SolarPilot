@@ -228,7 +228,7 @@ async function viewHome() {
     $('#lg').innerHTML = legend(S);
     const t = r.totals, c = t.cost;
     const fcSum = fcs ? Object.values(fcs).reduce((a, v) => a + v, 0) : null;
-    $('#sums').innerHTML = tile('Erzeugung', num(t.pv), 'kWh') + (fcs ? tile('Vorhergesagt', num(fcSum), 'kWh', '#fde68a') : '') + tile('Verbrauch', num(t.house), 'kWh') + tile('Netzbezug', num(t.import), 'kWh') + tile('Einspeisung', num(t.export), 'kWh')
+    $('#sums').innerHTML = tile('Erzeugung', num(t.pv), 'kWh') + (r.expectedToday != null && !cost ? tile('Heute erwartet', num(r.expectedToday), 'kWh', '#fde68a') : fcs ? tile('Vorhergesagt', num(fcSum), 'kWh', '#fde68a') : '') + tile('Verbrauch', num(t.house), 'kWh') + tile('Netzbezug', num(t.import), 'kWh') + tile('Einspeisung', num(t.export), 'kWh')
       + tile('Autarkie', pct(t.house ? (t.house - t.import) / t.house * 100 : null)) + tile('Eigenverbrauch', pct(t.pv ? (t.pv - t.export) / t.pv * 100 : null))
       + (c ? tile('Netzkosten', eur(c.gridCost)) + tile('Grundpreis', eur(c.base)) + tile('Einspeisevergütung', eur(c.feedRevenue)) + tile('Ersparnis durch Eigenverbrauch', eur(c.saving)) : '');
     $('#msg').innerHTML = building(r) + (t.unpricedHours ? `<div class="warn">Für ${t.unpricedHours} Stunden gibt es keinen gültigen Preis, deshalb fehlen dort die Kosten. Preise unter „Einstellungen“ eintragen.</div>` : '');
