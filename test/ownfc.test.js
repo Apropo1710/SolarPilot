@@ -137,6 +137,7 @@ test('Eigene Prognose: Archiv laden, lernen, Vorhersage in Viertelstunden, Korre
   assert.ok(acc.fs.pct > 0);
   assert.deepEqual(acc.hist, [{ date: '2026-02-01', own: 5, fs: 8, act: Math.round(act * 1000) / 1000 }]);
   own.snapshot(); assert.ok(db.prepare("SELECT kwh FROM fc_day WHERE date='2026-02-11' AND src='own'").get());
+  assert.ok((await own.accuracy()).morning.own > 0, 'Morgen-Prognose von heute');
   // Neue Dachflächen: neu lernen
   db.prepare("UPDATE settings SET value=? WHERE key='fc_site'").run(JSON.stringify({ ...site, planes: [site.planes[0]] }));
   const c3 = calls.length; own.siteChanged(); await own.tick();

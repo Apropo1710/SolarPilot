@@ -131,7 +131,7 @@ export function createOwnForecast(db, { tz, site, readPv, ready = () => true, fe
     const ins = db.prepare('INSERT OR IGNORE INTO fc_day(date, src, kwh) VALUES(?,?,?)');
     const take = (table, src, minAt) => {
       const r = db.prepare(`SELECT COUNT(*) n, SUM(w) s, MAX(at) at FROM ${table} WHERE t>=? AND t<?`).get(a, b);
-      if (r.n >= 6 && r.at >= minAt) ins.run(d, src, Math.round(r.s) / 1000);
+      if (r.n >= 6 && r.at >= minAt && ins.run(d, src, Math.round(r.s) / 1000).changes) st.accAt = 0;
     };
     if (model) take('forecast_own', 'own', a);
     take('forecast', 'fs', a);
@@ -167,6 +167,8 @@ export function createOwnForecast(db, { tz, site, readPv, ready = () => true, fe
       const by = new Map(); for (const r of rows) { const x = by.get(r.date) || { date: r.date }; x[r.src] = r.kwh; by.set(r.date, x); }
       out.hist = [...by.values()].filter(x => act.has(x.date)).sort((a, b) => (a.date < b.date ? 1 : -1)).slice(0, 7).map(x => ({ ...x, act: Math.round(act.get(x.date) * 1000) / 1000 }));
     }
+    // Heute: Morgen-Prognose je Quelle (ändert sich danach nicht mehr), für die Tabelle in den Einstellungen.
+    out.morning = {}; for (const r of db.prepare('SELECT src, kwh FROM fc_day WHERE date=?').all(today)) out.morning[r.src] = r.kwh;
     st.acc = out; st.accAt = now();
     return out;
   }
