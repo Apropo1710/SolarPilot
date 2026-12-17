@@ -220,7 +220,10 @@ export function createOwnForecast(db, { tz, site, readPv, ready = () => true, fe
       // Heute: bisher wirklich erzeugt + Vorhersage für die restlichen Stunden (sonst stünde abends u. U. weniger da als schon erzeugt).
       const c = i === 0 && st.corr?.date === d && st.corr.act != null ? st.corr : null, h = floorHour(now());
       const kwh = rows.reduce((x, r) => x + (c && r.t < h ? 0 : r.w * corrFor(r.t) / 1000), c ? c.act : 0);
-      res.push({ date: d, kwh: Math.round(kwh * 1000) / 1000 });
+      const live = Math.round(kwh * 1000) / 1000;
+      // Heute bleibt die Morgen-Prognose stehen (Nutzerwunsch 17.12.); die tagesaktuelle Hochrechnung steht separat als `live`.
+      const fixed = i === 0 ? db.prepare("SELECT kwh FROM fc_day WHERE date=? AND src='own'").get(d)?.kwh : null;
+      res.push(fixed != null ? { date: d, kwh: fixed, live } : { date: d, kwh: live });
     }
     return res;
   }
